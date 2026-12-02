@@ -6143,7 +6143,11 @@ export class Session {
         traversableHiddenDirectoryNames: searchesWorkspace
           ? WORKSPACE_SEARCH_HIDDEN_DIRECTORIES
           : [],
-        confidentResultScanThreshold: searchesWorkspace ? undefined : 5_000,
+        // A home-wide suffix search names an exact trailing path segment rather than a
+        // fuzzy fragment. Stopping after the first confident clone makes results depend
+        // on traversal order, so keep scanning until the normal entry budget is reached.
+        confidentResultScanThreshold:
+          searchesWorkspace || matchMode === "suffix" ? undefined : 5_000,
         respectGitIgnore: searchesWorkspace,
         excludedDiscoveryPaths,
         includeFiles,

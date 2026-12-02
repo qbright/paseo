@@ -1551,6 +1551,8 @@ export const en = {
       empty: "No matching folders.",
       usePath: "Use this path",
       usePathDescription: "Add the folder you typed",
+      browse: "Select folder…",
+      browseFailed: "Unable to open the folder picker.",
       mainDirectory: "Main folder: {{path}}",
       hint: "Choose or enter absolute folder paths. Select a folder again to remove it.",
       sameAsMain: "This is already the main folder.",

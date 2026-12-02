@@ -30,6 +30,10 @@ export function useHostDirectorySearch(input: {
         query: debouncedQuery,
         includeDirectories: true,
         includeFiles: false,
+        // Additional directories are chosen by their final path segment. Exact suffix
+        // matching avoids returning every descendant of a matching clone and lets the
+        // host search continue far enough to find same-named directories in other roots.
+        matchMode: "suffix",
         limit: 30,
       });
       return {

@@ -2,9 +2,14 @@ import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { Text, View, type View as ViewType } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
+import { FolderOpen } from "lucide-react-native";
 
+import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
+import { getIsElectronRuntime } from "@/constants/layout";
+import { pickDirectory } from "@/desktop/pick-directory";
 import { useHostDirectorySearch } from "@/hooks/use-host-directory-search";
+import { useIsLocalDaemon } from "@/hooks/use-is-local-daemon";
 import { shortenPath } from "@/utils/shorten-path";
 import { FieldTrigger, type FieldTriggerVariant } from "./field-trigger";
 import { folderIcon } from "./icons";
@@ -38,6 +43,9 @@ export function AdditionalDirectoriesControl({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [selectionError, setSelectionError] = useState<string | null>(null);
+  const [isBrowsing, setIsBrowsing] = useState(false);
+  const isLocalDaemon = useIsLocalDaemon(serverId);
+  const canBrowse = getIsElectronRuntime() && isLocalDaemon;
   const search = useHostDirectorySearch({
     hostId: serverId,
     query,
@@ -71,6 +79,26 @@ export function AdditionalDirectoriesControl({
 
   const handleOpen = useCallback(() => setOpen(true), []);
 
+  const addDirectory = useCallback(
+    (selected: string): boolean => {
+      const existing = directories.find(
+        (directory) => comparablePath(directory) === comparablePath(selected),
+      );
+      if (existing) {
+        setSelectionError(null);
+        return true;
+      }
+      if (primaryDirectory && comparablePath(primaryDirectory) === comparablePath(selected)) {
+        setSelectionError(t("newWorkspace.additionalDirectories.sameAsMain"));
+        return false;
+      }
+      onChange([...directories, selected]);
+      setSelectionError(null);
+      return true;
+    },
+    [directories, onChange, primaryDirectory, t],
+  );
+
   const handleSelect = useCallback(
     (selected: string) => {
       const existing = directories.find(
@@ -79,19 +107,30 @@ export function AdditionalDirectoriesControl({
       if (existing) {
         onChange(directories.filter((directory) => directory !== existing));
         setSelectionError(null);
-        setQuery("");
-        return;
+      } else {
+        addDirectory(selected);
       }
-      if (primaryDirectory && comparablePath(primaryDirectory) === comparablePath(selected)) {
-        setSelectionError(t("newWorkspace.additionalDirectories.sameAsMain"));
-        return;
-      }
-      onChange([...directories, selected]);
-      setSelectionError(null);
       setQuery("");
     },
-    [directories, onChange, primaryDirectory, t],
+    [addDirectory, directories, onChange],
   );
+
+  const handleBrowse = useCallback(() => {
+    if (!canBrowse || isBrowsing) return;
+    setIsBrowsing(true);
+    void (async () => {
+      try {
+        const selected = await pickDirectory();
+        if (!selected) return;
+        addDirectory(selected);
+        setQuery("");
+      } catch {
+        setSelectionError(t("newWorkspace.additionalDirectories.browseFailed"));
+      } finally {
+        setIsBrowsing(false);
+      }
+    })();
+  }, [addDirectory, canBrowse, isBrowsing, t]);
 
   const value = useMemo(() => {
     if (directories.length === 0) return t("newWorkspace.additionalDirectories.none");
@@ -118,6 +157,26 @@ export function AdditionalDirectoriesControl({
       </View>
     ),
     [primaryDirectory, selectionError, t],
+  );
+
+  const footer = useMemo(
+    () =>
+      canBrowse ? (
+        <View style={styles.footer}>
+          <Button
+            variant="secondary"
+            leftIcon={FolderOpen}
+            loading={isBrowsing}
+            onPress={handleBrowse}
+            disabled={disabled || isBrowsing}
+            style={styles.browseButton}
+            testID="new-workspace-additional-directories-browse"
+          >
+            {t("newWorkspace.additionalDirectories.browse")}
+          </Button>
+        </View>
+      ) : undefined,
+    [canBrowse, disabled, handleBrowse, isBrowsing, t],
   );
 
   return (
@@ -157,6 +216,7 @@ export function AdditionalDirectoriesControl({
         customValueKind="directory"
         emptyText={emptyText}
         toolbar={toolbar}
+        footer={footer}
       />
     </>
   );
@@ -181,5 +241,12 @@ const styles = StyleSheet.create((theme) => ({
   errorText: {
     color: theme.colors.destructive,
     fontSize: theme.fontSize.sm,
+  },
+  footer: {
+    paddingHorizontal: theme.spacing[3],
+    paddingVertical: theme.spacing[2],
+  },
+  browseButton: {
+    width: "100%",
   },
 }));

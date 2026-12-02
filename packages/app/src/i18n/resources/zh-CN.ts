@@ -1529,6 +1529,8 @@ export const zhCN: TranslationResources = {
       empty: "没有匹配的目录。",
       usePath: "使用此路径",
       usePathDescription: "添加手动输入的目录",
+      browse: "直接选择目录…",
+      browseFailed: "无法打开目录选择器。",
       mainDirectory: "主目录：{{path}}",
       hint: "选择或输入绝对路径；再次选择已添加目录可移除。",
       sameAsMain: "该目录已经是主目录。",
