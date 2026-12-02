@@ -6188,6 +6188,8 @@ test("importProviderSession preserves the native model instead of applying the n
 
 test("importProviderSession imports the selected session without listing and publishes ready state", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "agent-manager-import-session-"));
+  const additionalDirectory = join(workdir, "shared");
+  mkdirSync(additionalDirectory);
   const storagePath = join(workdir, "agents");
   const storage = new AgentStorage(storagePath, logger);
   const session = new TestAgentSession({ provider: "codex", cwd: workdir });
@@ -6208,7 +6210,7 @@ test("importProviderSession imports the selected session without listing and pub
       this.importLaunchContext = context.launchContext;
       return {
         session,
-        config: { provider: "codex" as const, cwd: workdir },
+        config: context.storedConfig,
         persistence: {
           provider: "codex" as const,
           sessionId: input.providerHandleId,
@@ -6280,11 +6282,20 @@ test("importProviderSession imports the selected session without listing and pub
     provider: "codex",
     providerHandleId: "thread-selected",
     cwd: workdir,
+    additionalDirectories: [additionalDirectory],
     workspaceId: "ws-imported",
   });
 
   expect(client.listCalls).toBe(0);
-  expect(client.importInput).toEqual({ providerHandleId: "thread-selected", cwd: workdir });
+  expect(client.importInput).toEqual({
+    providerHandleId: "thread-selected",
+    cwd: workdir,
+    additionalDirectories: [additionalDirectory],
+  });
+  expect(imported.config.additionalDirectories).toEqual([additionalDirectory]);
+  expect((await storage.get(imported.id))?.config.additionalDirectories).toEqual([
+    additionalDirectory,
+  ]);
   expect(client.importLaunchContext).toEqual({
     agentId: imported.id,
     env: {

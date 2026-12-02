@@ -1137,6 +1137,30 @@ function filterCodexThreadsByCwd(
   );
 }
 
+const CODEX_SESSION_META_MAX_BYTES = 1024 * 1024;
+
+/** Read the stable workspace-root list Codex persists in the opening session_meta row. */
+export async function readCodexRuntimeWorkspaceRoots(filePath: string | null): Promise<string[]> {
+  if (!filePath) return [];
+  const handle = await fs.open(filePath, "r");
+  try {
+    const buffer = Buffer.alloc(CODEX_SESSION_META_MAX_BYTES);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    const firstLine = buffer.subarray(0, bytesRead).toString("utf8").split("\n", 1)[0];
+    if (!firstLine) return [];
+    const row = toObjectRecord(JSON.parse(firstLine));
+    if (row?.type !== "session_meta") return [];
+    const payload = toObjectRecord(row.payload);
+    const roots = payload?.runtime_workspace_roots;
+    if (!Array.isArray(roots)) return [];
+    return roots.filter(
+      (root): root is string => typeof root === "string" && path.isAbsolute(root),
+    );
+  } finally {
+    await handle.close();
+  }
+}
+
 export function toAgentUsage(tokenUsage: unknown): AgentUsage | undefined {
   const usage = toObjectRecord(tokenUsage);
   if (!usage) return undefined;
@@ -4600,6 +4624,10 @@ export class CodexAppServerAgentSession implements AgentSession {
       cwd: this.config.cwd ?? null,
       excludeTurns: true,
     };
+    const runtimeWorkspaceRoots = this.runtimeWorkspaceRoots();
+    if (runtimeWorkspaceRoots) {
+      params.runtimeWorkspaceRoots = runtimeWorkspaceRoots;
+    }
     if (this.deps.customCodexConfig) {
       // Resume otherwise prefers the provider stored on the thread, including
       // the unnamespaced key emitted by earlier Paseo versions.
@@ -6158,9 +6186,11 @@ export class CodexAppServerAgentSession implements AgentSession {
     const sandbox = this.hasWorkflowModeOverride ? preset.sandbox : undefined;
     const innerConfig = this.buildCodexInnerConfig();
     const developerInstructions = this.threadDeveloperInstructions();
+    const runtimeWorkspaceRoots = this.runtimeWorkspaceRoots();
     const params: Record<string, unknown> = {
       model,
       cwd: this.config.cwd ?? null,
+      ...(runtimeWorkspaceRoots ? { runtimeWorkspaceRoots } : {}),
       ...(approvalPolicy && this.providerOptions.approval_policy === undefined
         ? { approvalPolicy }
         : {}),
@@ -6181,6 +6211,17 @@ export class CodexAppServerAgentSession implements AgentSession {
     Object.assign(innerConfig, codexConfig);
     if (this.deps.customCodexConfig) {
       Object.assign(innerConfig, this.deps.customCodexConfig);
+    }
+    const runtimeWorkspaceRoots = this.runtimeWorkspaceRoots();
+    if (runtimeWorkspaceRoots) {
+      const workspaceWrite = toObjectRecord(innerConfig.sandbox_workspace_write) ?? {};
+      const configuredRoots = Array.isArray(workspaceWrite.writable_roots)
+        ? workspaceWrite.writable_roots.filter((root): root is string => typeof root === "string")
+        : [];
+      innerConfig.sandbox_workspace_write = {
+        ...workspaceWrite,
+        writable_roots: Array.from(new Set([...configuredRoots, ...runtimeWorkspaceRoots])),
+      };
     }
     const mcpEntries = Object.entries(this.config.mcpServers ?? {});
     if (mcpEntries.length > 0) {
@@ -6207,6 +6248,12 @@ export class CodexAppServerAgentSession implements AgentSession {
       configured = applyCodexMcpToolApproval(configured, PASEO_MCP_SERVER_NAME, "speak");
     }
     return Object.keys(configured).length > 0 ? configured : null;
+  }
+
+  private runtimeWorkspaceRoots(): string[] | null {
+    const additionalDirectories = this.config.additionalDirectories ?? [];
+    if (additionalDirectories.length === 0) return null;
+    return [this.config.cwd, ...additionalDirectories.filter((dir) => dir !== this.config.cwd)];
   }
 
   private async buildUserInput(prompt: CodexPromptInput): Promise<CodexAppServerUserInput[]> {
@@ -8565,25 +8612,49 @@ export class CodexAppServerAgentClient implements AgentClient {
         ...(modelProviders ? { modelProviders } : {}),
       });
       const threads = filterCodexThreadsByCwd(allThreads, options?.cwd);
-      return threads.slice(0, limit).map((thread) => {
-        const threadId = typeof thread.id === "string" ? thread.id : "";
-        const cwd = typeof thread.cwd === "string" ? thread.cwd : process.cwd();
-        const preview = typeof thread.preview === "string" ? thread.preview : null;
-        const title = typeof thread.name === "string" && thread.name.trim() ? thread.name : preview;
+      const visibleThreads = threads.slice(0, limit);
+      return Promise.all(
+        visibleThreads.map(async (thread) => {
+          const threadId = typeof thread.id === "string" ? thread.id : "";
+          const cwd = typeof thread.cwd === "string" ? thread.cwd : process.cwd();
+          const preview = typeof thread.preview === "string" ? thread.preview : null;
+          const title =
+            typeof thread.name === "string" && thread.name.trim() ? thread.name : preview;
 
-        return {
-          providerHandleId: threadId,
-          cwd,
-          title,
-          firstPromptPreview: preview,
-          lastPromptPreview: preview,
-          lastActivityAt: new Date(
-            ((typeof thread.updatedAt === "number" ? thread.updatedAt : undefined) ??
-              (typeof thread.createdAt === "number" ? thread.createdAt : undefined) ??
-              0) * 1000,
-          ),
-        };
-      });
+          let recordedRoots: string[] = [];
+          if (typeof thread.path === "string") {
+            try {
+              recordedRoots = await readCodexRuntimeWorkspaceRoots(thread.path);
+            } catch (error) {
+              this.logger.debug(
+                { err: error, threadId, rolloutPath: thread.path },
+                "Failed to read Codex runtime workspace roots",
+              );
+            }
+          }
+          const matchesCwd = createPathEquivalenceMatcher(cwd);
+          const additionalDirectories = recordedRoots.filter(
+            (root, index, roots) =>
+              !matchesCwd(root) &&
+              roots.findIndex((candidate) => createPathEquivalenceMatcher(root)(candidate)) ===
+                index,
+          );
+
+          return {
+            providerHandleId: threadId,
+            cwd,
+            additionalDirectories,
+            title,
+            firstPromptPreview: preview,
+            lastPromptPreview: preview,
+            lastActivityAt: new Date(
+              ((typeof thread.updatedAt === "number" ? thread.updatedAt : undefined) ??
+                (typeof thread.createdAt === "number" ? thread.createdAt : undefined) ??
+                0) * 1000,
+            ),
+          };
+        }),
+      );
     } finally {
       await client.dispose();
     }

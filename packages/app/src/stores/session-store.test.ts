@@ -565,6 +565,7 @@ describe("normalizeWorkspaceDescriptor", () => {
       projectDisplayName: "Project 1",
       projectRootPath: "/repo",
       workspaceDirectory: "/repo/app/",
+      additionalDirectories: ["/repo/shared/", "   ", "/repo/app/"],
       projectKind: "git",
       workspaceKind: "checkout",
       name: "main",
@@ -576,6 +577,7 @@ describe("normalizeWorkspaceDescriptor", () => {
       scripts: [],
     });
     expect(canonical.workspaceDirectory).toBe("/repo/app");
+    expect(canonical.additionalDirectories).toEqual(["/repo/shared", "/repo/app"]);
 
     const blank = normalizeWorkspaceDescriptor({
       id: "1",

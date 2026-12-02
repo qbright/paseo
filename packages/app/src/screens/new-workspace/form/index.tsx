@@ -40,6 +40,7 @@ import {
   ProjectIcon,
   pullRequestIcon,
 } from "./icons";
+import { AdditionalDirectoriesControl } from "./additional-directories-control";
 import { LaunchControl } from "./launch-control";
 import {
   AddProjectOption,
@@ -61,6 +62,15 @@ interface PickerControl {
   open: () => void;
   openState: boolean;
   onOpenChange: (open: boolean) => void;
+}
+
+interface AdditionalDirectoriesConfig {
+  enabled: boolean;
+  serverId: string;
+  /** The workspace's authoritative primary directory. */
+  primaryDirectory: string | null;
+  directories: string[];
+  onChange: (directories: string[]) => void;
 }
 
 export interface NewWorkspaceFormProps {
@@ -131,6 +141,7 @@ export interface NewWorkspaceFormProps {
     profiles: readonly TerminalProfile[];
     disabled: boolean;
   };
+  additionalDirectories?: AdditionalDirectoriesConfig;
 }
 
 function hostOptionTestID(serverId: string): string {
@@ -145,6 +156,35 @@ function isProjectSelectable(
     supportsWorkspaceMultiplicity ||
     project.hosts.some((host) => host.worktreeSupport !== "unsupported")
   );
+}
+
+function AdditionalDirectoriesField({
+  variant,
+  config,
+  isCompact,
+  isPending,
+  restoreFocusRef,
+}: {
+  variant: FieldTriggerVariant;
+  config: AdditionalDirectoriesConfig | undefined;
+  isCompact: boolean;
+  isPending: boolean;
+  restoreFocusRef?: RefObject<unknown>;
+}): ReactElement | null {
+  if (!config?.enabled) return null;
+  const field = (
+    <AdditionalDirectoriesControl
+      variant={variant}
+      serverId={config.serverId}
+      primaryDirectory={config.primaryDirectory}
+      directories={config.directories}
+      onChange={config.onChange}
+      disabled={isPending || !config.primaryDirectory}
+      restoreFocusRef={restoreFocusRef}
+    />
+  );
+  if (isCompact) return field;
+  return <View style={styles.desktopControl}>{field}</View>;
 }
 
 function useProjectPicker(
@@ -399,6 +439,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
     isolation,
     base,
     launch,
+    additionalDirectories,
   } = props;
   const variant: FieldTriggerVariant = isCompact ? "field" : "badge";
   const projectPicker = useProjectPicker(project, isPending);
@@ -539,6 +580,15 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
       disabled={launch.disabled}
     />
   );
+  const additionalDirectoriesField = (
+    <AdditionalDirectoriesField
+      variant={variant}
+      config={additionalDirectories}
+      isCompact={isCompact}
+      isPending={isPending}
+      restoreFocusRef={restoreFocusRef}
+    />
+  );
 
   const pickers = (
     <>
@@ -618,6 +668,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
         {hostField}
         {isolationField}
         {baseField}
+        {additionalDirectoriesField}
         {pluginItems}
         {launchField}
         {/* Isolation and Base come and go with the project; their rows stay reserved so the
@@ -635,6 +686,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
       <View style={styles.desktopControl}>{hostField}</View>
       {isolationField ? <View style={styles.desktopControl}>{isolationField}</View> : null}
       {baseField ? <View style={styles.desktopControl}>{baseField}</View> : null}
+      {additionalDirectoriesField}
       {pluginItems}
       <View style={styles.launchSpacer} pointerEvents="none" />
       {launchField}

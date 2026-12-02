@@ -519,6 +519,8 @@ export const ProviderSnapshotEntrySchema = z.object({
   docsUrl: z.string().optional(),
   defaultModeId: z.string().nullable().optional(),
   launchWrap: z.boolean().optional(),
+  /** The provider can open additional workspace roots alongside its main cwd. */
+  supportsAdditionalDirectories: z.boolean().optional(),
   shownModels: z.array(z.string()).optional(),
 });
 
@@ -621,6 +623,8 @@ const ToolPolicySchema = z.object({
 const AgentSessionConfigSchema = z.object({
   provider: AgentProviderSchema,
   cwd: z.string(),
+  /** Additional roots exposed by providers that support a multi-directory workspace. */
+  additionalDirectories: z.array(z.string()).optional(),
   modeId: z.string().optional(),
   model: z.string().optional(),
   thinkingOptionId: z.string().optional(),
@@ -1108,6 +1112,8 @@ export const RecentProviderSessionDescriptorPayloadSchema = z.object({
   providerLabel: z.string(),
   providerHandleId: z.string(),
   cwd: z.string(),
+  // COMPAT(codexAdditionalDirectories): older hosts omit this field.
+  additionalDirectories: z.array(z.string()).optional(),
   title: z.string().nullable(),
   firstPromptPreview: z.string().nullable(),
   lastPromptPreview: z.string().nullable(),
@@ -2176,6 +2182,7 @@ export const ImportAgentRequestMessageSchema = z.object({
   sessionId: z.string().optional(),
   providerHandleId: z.string().optional(),
   cwd: z.string().optional(),
+  additionalDirectories: z.array(z.string()).optional(),
   workspaceId: z.string().optional(),
   labels: z.record(z.string(), z.string()).optional(),
   requestId: z.string(),
@@ -3219,6 +3226,8 @@ export const WorkspaceCreateRequestSchema = z.object({
   // Optional user-set title applied to the created workspace.
   title: z.string().optional(),
   metadata: EntityMetadataSchema.optional(),
+  /** Additional roots for Codex CLI, with `source.path` or the worktree cwd as the main root. */
+  additionalDirectories: z.array(z.string()).optional(),
   // Optional prompt context for workspace-level name/branch generation.
   firstAgentContext: FirstAgentContextSchema.optional(),
   // Retained for wire parsing; public internal creation is no longer supported.
@@ -4845,6 +4854,8 @@ export const WorkspaceDescriptorPayloadSchema = z
     projectCustomIconRevision: z.string().nullable().optional(),
     projectRootPath: z.string(),
     workspaceDirectory: z.string().optional(),
+    // COMPAT(codexAdditionalDirectories): older hosts omit this field.
+    additionalDirectories: z.array(z.string()).optional(),
     // COMPAT(workspaceSetupObservation): added in v0.12.0, remove optional after 2027-04-19.
     setupStatus: z.enum(["running", "completed", "failed", "blocked"]).nullable().optional(),
     // COMPAT(worktreeSlug): added in v0.2.6, remove optional after 2027-01-31.

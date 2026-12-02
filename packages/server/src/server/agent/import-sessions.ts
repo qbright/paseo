@@ -46,6 +46,7 @@ export interface NormalizedImportAgentRequest {
   provider: AgentProvider;
   providerHandleId: string;
   cwd?: string;
+  additionalDirectories: string[];
   workspaceId?: string;
   labels?: Record<string, string>;
   requestId: string;
@@ -109,9 +110,10 @@ export function normalizeImportAgentRequest(
   return {
     provider: provider as AgentProvider,
     providerHandleId,
-    cwd: msg.cwd,
-    workspaceId: msg.workspaceId,
-    labels: msg.labels,
+    additionalDirectories: msg.additionalDirectories ?? [],
+    ...(msg.cwd !== undefined ? { cwd: msg.cwd } : {}),
+    ...(msg.workspaceId !== undefined ? { workspaceId: msg.workspaceId } : {}),
+    ...(msg.labels !== undefined ? { labels: msg.labels } : {}),
     requestId: msg.requestId,
   };
 }
@@ -192,8 +194,12 @@ export async function importProviderSession(
   const key = await resolveProviderSessionImportMutationKey(input);
   return serializeProviderSessionImport(input.agentManager, key, async () => {
     const placement = await input.workspaceProvisioning.runInImportWorkspace(
-      { cwd, requestedWorkspaceId: input.request.workspaceId },
-      (workspace) => importProviderSessionNow(input, cwd, workspace.workspaceId),
+      {
+        cwd,
+        additionalDirectories: input.request.additionalDirectories,
+        requestedWorkspaceId: input.request.workspaceId,
+      },
+      (workspace) => importProviderSessionNow(input, cwd, workspace),
     );
     return { ...placement.value, createdWorkspace: placement.createdWorkspace };
   });
@@ -202,7 +208,7 @@ export async function importProviderSession(
 async function importProviderSessionNow(
   input: ImportProviderSessionInput,
   cwd: string,
-  workspaceId: string,
+  workspace: PersistedWorkspaceRecord,
 ): Promise<ImportedProviderSession> {
   const { provider, providerHandleId, labels } = input.request;
 
@@ -229,8 +235,27 @@ async function importProviderSessionNow(
     ) {
       labelPatch[PARENT_AGENT_ID_LABEL] = requestedParentAgentId;
     }
+    // Imported roots are workspace state, but a resumed provider session reads its
+    // runtime roots from the stored agent config. Merge them before unarchiving so
+    // re-importing a session that was created by an older Paseo restores its roots.
+    const archivedConfig = archivedRecord.config;
+    const additionalDirectories = Array.from(
+      new Set([
+        ...(archivedConfig?.additionalDirectories ?? []),
+        ...workspace.additionalDirectories,
+      ]),
+    );
+    if (additionalDirectories.length !== (archivedConfig?.additionalDirectories?.length ?? 0)) {
+      await input.agentStorage.upsert({
+        ...archivedRecord,
+        config: {
+          ...(archivedConfig ?? { provider: archivedRecord.provider, cwd: archivedRecord.cwd }),
+          additionalDirectories,
+        },
+      });
+    }
     await unarchiveAgentState(input.agentStorage, input.agentManager, archivedRecord.id, {
-      workspaceId,
+      workspaceId: workspace.workspaceId,
       labels: Object.keys(labelPatch).length > 0 ? labelPatch : undefined,
     });
     try {
@@ -253,7 +278,10 @@ async function importProviderSessionNow(
     provider,
     providerHandleId,
     cwd,
-    workspaceId,
+    workspaceId: workspace.workspaceId,
+    ...(workspace.additionalDirectories.length > 0
+      ? { additionalDirectories: workspace.additionalDirectories }
+      : {}),
     labels,
   });
   await unarchiveAgentState(input.agentStorage, input.agentManager, snapshot.id);

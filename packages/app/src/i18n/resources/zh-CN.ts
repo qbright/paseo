@@ -517,6 +517,8 @@ export const zhCN: TranslationResources = {
     },
     row: {
       importing: "正在导入...",
+      mainDirectory: "主目录：{{path}}",
+      additionalDirectories: "附加目录（{{count}}）：{{paths}}",
     },
   },
   workspace: {
@@ -1516,6 +1518,21 @@ export const zhCN: TranslationResources = {
       host: "主机",
     },
     titlePlaceholder: "标题（可选）",
+    additionalDirectories: {
+      label: "附加目录",
+      none: "未添加",
+      count: "{{count}} 个目录",
+      selected: "已选择",
+      tooltip: "让这个 Codex workspace 同时访问 Host 上的其他目录",
+      searchPlaceholder: "搜索 Host 上的目录",
+      searching: "正在搜索目录...",
+      empty: "没有匹配的目录。",
+      usePath: "使用此路径",
+      usePathDescription: "添加手动输入的目录",
+      mainDirectory: "主目录：{{path}}",
+      hint: "选择或输入绝对路径；再次选择已添加目录可移除。",
+      sameAsMain: "该目录已经是主目录。",
+    },
     errors: {
       hostDisconnected: "Host 未连接",
       createWorktreeFailed: "创建 worktree 失败",

@@ -522,6 +522,8 @@ export const es: TranslationResources = {
     },
     row: {
       importing: "Importador...",
+      mainDirectory: en.importSession.row.mainDirectory,
+      additionalDirectories: en.importSession.row.additionalDirectories,
     },
   },
   workspace: {
@@ -1564,6 +1566,7 @@ export const es: TranslationResources = {
       host: "Host",
     },
     titlePlaceholder: "Título (opcional)",
+    additionalDirectories: en.newWorkspace.additionalDirectories,
     errors: {
       hostDisconnected: "Hostno está conectado",
       createWorktreeFailed: "No se pudo crear el árbol de trabajo",

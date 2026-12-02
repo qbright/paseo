@@ -269,6 +269,7 @@ import {
   createWorkspaceProvisioningService,
   type WorkspaceProvisioningService,
 } from "./session/workspace-provisioning/workspace-provisioning-service.js";
+import { normalizeAdditionalWorkspaceDirectories } from "./session/workspace-provisioning/additional-directories.js";
 import {
   createWorkspaceRecoveryService,
   type WorkspaceRecoveryService,
@@ -5351,6 +5352,7 @@ export class Session {
     const callerAgent = await this.resolveCreationCaller(request.callerAgentId);
 
     let config = request.config;
+    let workspaceAdditionalDirectories: string[] = [];
 
     const intent = await resolveCreateAgentIntent({
       explicitWorkspaceId: createdWorktree?.workspace.workspaceId ?? request.workspaceId,
@@ -5358,12 +5360,14 @@ export class Session {
       labels: request.labels,
       resolveWorkspace: async (workspaceId) => {
         if (createdWorktree?.workspace.workspaceId === workspaceId) {
+          workspaceAdditionalDirectories = createdWorktree.workspace.additionalDirectories;
           return { workspaceId, cwd: createdWorktree.workspace.cwd };
         }
         const workspace = await this.workspaceRegistry.get(workspaceId);
         if (!workspace || workspace.archivedAt) {
           throw new Error(`Workspace ${workspaceId} not found`);
         }
+        workspaceAdditionalDirectories = workspace.additionalDirectories;
         return { workspaceId, cwd: workspace.cwd };
       },
       createWorkspace: async () => ({
@@ -5377,7 +5381,14 @@ export class Session {
         cwd: config.cwd,
       }),
     });
-    config = { ...config, cwd: intent.cwd };
+    const { additionalDirectories: _clientDirectories, ...configWithoutDirectories } = config;
+    config = {
+      ...configWithoutDirectories,
+      cwd: intent.cwd,
+      ...(workspaceAdditionalDirectories.length > 0
+        ? { additionalDirectories: workspaceAdditionalDirectories }
+        : {}),
+    };
 
     return {
       config,
@@ -5510,8 +5521,12 @@ export class Session {
       if (!normalized.cwd) {
         throw new Error("Import requires cwd from the selected provider session");
       }
+      const additionalDirectories = await normalizeAdditionalWorkspaceDirectories({
+        directories: normalized.additionalDirectories,
+        primaryDirectory: normalized.cwd,
+      });
       const { snapshot, timelineSize, createdWorkspace } = await importProviderSession({
-        request: normalized,
+        request: { ...normalized, additionalDirectories },
         workspaceProvisioning: this.workspaceProvisioning,
         agentManager: this.agentManager,
         agentStorage: this.agentStorage,
@@ -6620,6 +6635,7 @@ export class Session {
       projectCustomIconRevision: resolvedProjectRecord?.customIconRevision ?? null,
       projectRootPath: resolvedProjectRecord?.rootPath ?? workspace.cwd,
       workspaceDirectory: workspace.cwd,
+      additionalDirectories: workspace.additionalDirectories,
       setupStatus: this.workspaceSetupObservation.status(workspace),
       worktreeSlug,
       projectKind: (resolvedProjectRecord?.kind ?? "directory") === "git" ? "git" : "non_git",
@@ -6712,6 +6728,7 @@ export class Session {
       projectCustomIconRevision: projectRecord?.customIconRevision ?? null,
       projectRootPath: projectRecord?.rootPath ?? result.repoRoot,
       workspaceDirectory: result.workspace.cwd,
+      additionalDirectories: result.workspace.additionalDirectories,
       setupStatus: this.workspaceSetupObservation.status(result.workspace),
       worktreeSlug: basename(result.worktree.worktreePath),
       projectKind: projectRecord?.kind ?? "git",
@@ -8098,6 +8115,10 @@ export class Session {
     }
 
     const cwd = expandTilde(request.source.path);
+    const additionalDirectories = await normalizeAdditionalWorkspaceDirectories({
+      directories: request.additionalDirectories ?? [],
+      primaryDirectory: cwd,
+    });
     const explicitTitle = request.title?.trim() || null;
     const promptTitle = resolveFirstAgentPromptTitle(request.firstAgentContext);
     const backgroundIntent = await this.workspaceBackgroundIntent(
@@ -8117,6 +8138,7 @@ export class Session {
           expectsInitialAgent: Boolean(request.firstAgentContext),
           workspaceId,
           metadata: request.metadata,
+          additionalDirectories,
           ...backgroundIntent,
         },
       );
@@ -8167,6 +8189,9 @@ export class Session {
     }
 
     const sourceCwd = await resolveWorktreeSourceCwd(source, this.projectRegistry);
+    const additionalDirectories = await normalizeAdditionalWorkspaceDirectories({
+      directories: request.additionalDirectories ?? [],
+    });
 
     const result = await this.createPaseoWorktreeWorkflow(
       {
@@ -8182,6 +8207,7 @@ export class Session {
         firstAgentContext: request.firstAgentContext,
         title: request.title,
         metadata: request.metadata,
+        additionalDirectories,
         ...(await this.workspaceBackgroundIntent(request.background, request.callerAgentId)),
       },
       source.baseBranch

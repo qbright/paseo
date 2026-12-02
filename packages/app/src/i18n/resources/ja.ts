@@ -522,6 +522,8 @@ export const ja: TranslationResources = {
     },
     row: {
       importing: "インポート中...",
+      mainDirectory: en.importSession.row.mainDirectory,
+      additionalDirectories: en.importSession.row.additionalDirectories,
     },
   },
   workspace: {
@@ -1542,6 +1544,7 @@ export const ja: TranslationResources = {
       host: "ホスト",
     },
     titlePlaceholder: "タイトル（任意）",
+    additionalDirectories: en.newWorkspace.additionalDirectories,
     errors: {
       hostDisconnected: "ホストが接続されていません",
       createWorktreeFailed: "ワークツリーの作成に失敗しました",

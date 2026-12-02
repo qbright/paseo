@@ -53,6 +53,7 @@ function makeImportableSession(args: {
   lastActivityAt: string;
   firstPrompt?: string;
   lastPrompt?: string;
+  additionalDirectories?: string[];
 }): ManagedImportableProviderSession {
   const provider = args.provider ?? "codex";
   const cwd = args.cwd ?? "/tmp/project";
@@ -60,6 +61,7 @@ function makeImportableSession(args: {
     provider,
     providerHandleId: args.nativeHandle ?? args.sessionId,
     cwd,
+    ...(args.additionalDirectories ? { additionalDirectories: args.additionalDirectories } : {}),
     title: args.title ?? null,
     lastActivityAt: new Date(args.lastActivityAt),
     firstPromptPreview: args.firstPrompt ?? null,
@@ -122,6 +124,7 @@ function createImportWorkspace(
         workspaceId,
         projectId: `project-${workspaceId}`,
         cwd: input.cwd,
+        additionalDirectories: input.additionalDirectories,
         kind: "directory",
         displayName: "imported",
         createdAt: "2026-04-30T00:00:00.000Z",
@@ -178,6 +181,7 @@ test("listImportableProviderSessions filters, sorts, limits, and projects import
       lastActivityAt: "2026-04-30T12:02:00.000Z",
       firstPrompt: "newer first prompt",
       lastPrompt: "newer last prompt",
+      additionalDirectories: ["/tmp/shared", "/tmp/docs"],
     }),
     makeImportableSession({
       sessionId: "second-session",
@@ -258,6 +262,7 @@ test("listImportableProviderSessions filters, sorts, limits, and projects import
         providerLabel: "Codex",
         providerHandleId: "newer-handle",
         cwd,
+        additionalDirectories: ["/tmp/shared", "/tmp/docs"],
         title: "Newer import",
         firstPromptPreview: "newer first prompt",
         lastPromptPreview: "newer last prompt",
@@ -603,6 +608,7 @@ test("normalizeImportAgentRequest accepts new and legacy import handle shapes", 
     requestId: "new-shape",
     provider: "custom-codex",
     providerHandleId: "thread-1",
+    additionalDirectories: [],
   });
 
   expect(
@@ -616,6 +622,7 @@ test("normalizeImportAgentRequest accepts new and legacy import handle shapes", 
     requestId: "legacy-shape",
     provider: "codex",
     providerHandleId: "thread-2",
+    additionalDirectories: [],
   });
 });
 
@@ -774,13 +781,19 @@ class ProviderImportHarness {
     };
   }
 
-  import(input: { providerHandleId: string; cwd?: string; labels?: Record<string, string> }) {
+  import(input: {
+    providerHandleId: string;
+    cwd?: string;
+    labels?: Record<string, string>;
+    additionalDirectories?: string[];
+  }) {
     return importProviderSession({
       request: {
         requestId: "import-thread",
         provider: "codex",
         providerHandleId: input.providerHandleId,
         cwd: input.cwd,
+        additionalDirectories: input.additionalDirectories,
         labels: input.labels,
       },
       workspaceProvisioning: createImportWorkspace("ws-restored"),
@@ -802,6 +815,7 @@ test("importProviderSession uses the provider import path with the requested lab
     providerHandleId: "thread-imported",
     cwd: "/tmp/imported-agent",
     labels: { source: "import" },
+    additionalDirectories: ["/tmp/imported-shared"],
   });
 
   expect(harness.freshImports).toEqual([
@@ -809,6 +823,7 @@ test("importProviderSession uses the provider import path with the requested lab
       provider: "codex",
       providerHandleId: "thread-imported",
       cwd: "/tmp/imported-agent",
+      additionalDirectories: ["/tmp/imported-shared"],
       workspaceId: "ws-restored",
       labels: { source: "import" },
     },
@@ -870,6 +885,28 @@ test("importProviderSession restores an archived session as the same standalone 
   );
   expect(harness.resumeAttempts).toBe(1);
   expect(harness.freshImports).toEqual([]);
+});
+
+test("importProviderSession merges additional directories into an archived agent config", async () => {
+  const harness = await ProviderImportHarness.create({ sessionId: "thread-archived-roots" });
+  const archived = makeStoredProviderSession({
+    id: harness.snapshot.id,
+    cwd: harness.snapshot.cwd,
+    sessionId: "thread-archived-roots",
+  });
+  await harness.seed(archived);
+
+  await harness.import({
+    providerHandleId: "thread-archived-roots",
+    cwd: harness.snapshot.cwd,
+    additionalDirectories: ["/tmp/shared", "/tmp/docs"],
+  });
+
+  expect(await harness.storage.get(harness.snapshot.id)).toMatchObject({
+    archivedAt: null,
+    workspaceId: "ws-restored",
+    config: { additionalDirectories: ["/tmp/shared", "/tmp/docs"] },
+  });
 });
 
 test("importProviderSession rejects an archived session from a different cwd before restoring", async () => {

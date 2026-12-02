@@ -37,6 +37,7 @@ export interface CreatePaseoWorktreeInput extends CreateWorktreeCoreInput {
   projectId?: string;
   title?: string;
   metadata?: Record<string, JsonValue>;
+  additionalDirectories?: string[];
   background?: boolean;
   callerWorkspaceId?: string;
 }
@@ -122,6 +123,7 @@ async function createPaseoWorktreeWithPriority(
       worktreeManagerPluginId: createdWorktree.worktree.worktreeManagerPluginId ?? null,
       title: input.title?.trim() || resolveFirstAgentPromptTitle(input.firstAgentContext),
       metadata: input.metadata,
+      additionalDirectories: input.additionalDirectories,
       expectsInitialAgent: Boolean(input.firstAgentContext),
       background: input.background,
       callerWorkspaceId: input.callerWorkspaceId,

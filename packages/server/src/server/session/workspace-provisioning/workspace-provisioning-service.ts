@@ -35,6 +35,7 @@ export interface ResolveOrCreateWorkspaceIdInput {
 
 export interface ImportWorkspaceInput {
   cwd: string;
+  additionalDirectories?: string[];
   requestedWorkspaceId?: string;
 }
 
@@ -47,6 +48,7 @@ interface CreateDirectoryWorkspaceContext {
   expectsInitialAgent?: boolean;
   workspaceId?: string;
   metadata?: Record<string, JsonValue>;
+  additionalDirectories?: string[];
   background?: boolean;
   callerWorkspaceId?: string;
   inheritWorktreeProject?: boolean;
@@ -64,6 +66,7 @@ export interface CreateWorktreeWorkspaceInput {
   worktreeManagerPluginId?: string | null;
   title: string | null;
   metadata?: Record<string, JsonValue>;
+  additionalDirectories?: string[];
   expectsInitialAgent?: boolean;
   untrustedSource?: UntrustedWorkspaceSource;
   background?: boolean;
@@ -153,8 +156,12 @@ export function createWorkspaceProvisioningService(deps: {
       if (!createRealpathAwarePathMatcher(workspace.cwd)(input.cwd)) {
         throw new Error(`Import cwd does not match workspace: ${workspace.workspaceId}`);
       }
+      const workspaceWithDirectories = await attachAdditionalDirectories(
+        workspace,
+        input.additionalDirectories,
+      );
       return {
-        value: await operation(workspace),
+        value: await operation(workspaceWithDirectories),
         createdWorkspace: null,
       };
     }
@@ -164,7 +171,10 @@ export function createWorkspaceProvisioningService(deps: {
       // Import rollback must distinguish restored records from newly allocated workspaces.
       workspaceRegistry.listAll(),
     ]);
-    const workspace = await findOrCreateWorkspaceForDirectory(input.cwd);
+    const workspace = await attachAdditionalDirectories(
+      await findOrCreateWorkspaceForDirectory(input.cwd),
+      input.additionalDirectories,
+    );
     const createdWorkspace = workspacesBeforeImport.some(
       (candidate) => candidate.workspaceId === workspace.workspaceId,
     )
@@ -209,6 +219,26 @@ export function createWorkspaceProvisioningService(deps: {
         "Failed to restore workspace state after provider import failure",
       );
     }
+  }
+
+  async function attachAdditionalDirectories(
+    workspace: PersistedWorkspaceRecord,
+    additionalDirectories: readonly string[] | undefined,
+  ): Promise<PersistedWorkspaceRecord> {
+    if (!additionalDirectories?.length) return workspace;
+    const merged = [...workspace.additionalDirectories];
+    for (const directory of additionalDirectories) {
+      if (merged.some((existing) => areEquivalentPaths(existing, directory))) continue;
+      merged.push(directory);
+    }
+    if (merged.length === workspace.additionalDirectories.length) return workspace;
+    const updated = {
+      ...workspace,
+      additionalDirectories: merged,
+      updatedAt: new Date().toISOString(),
+    };
+    await workspaceRegistry.upsert(updated);
+    return updated;
   }
 
   async function findOrCreateProjectForDirectory(cwd: string): Promise<PersistedProjectRecord> {
@@ -301,6 +331,7 @@ export function createWorkspaceProvisioningService(deps: {
         worktreeManagerPluginId: baseMetadata?.worktreeManagerPluginId ?? null,
         title: title?.trim() || null,
         metadata: context?.metadata,
+        additionalDirectories: context?.additionalDirectories,
         ...(inheritedUntrustedSource ? { untrustedSource: inheritedUntrustedSource } : {}),
         createdAt: timestamp,
         updatedAt: timestamp,
@@ -344,6 +375,7 @@ export function createWorkspaceProvisioningService(deps: {
       worktreeManagerPluginId: input.worktreeManagerPluginId ?? null,
       title: input.title,
       metadata: input.metadata,
+      additionalDirectories: input.additionalDirectories,
       createdAt: timestamp,
       updatedAt: timestamp,
       ...(input.untrustedSource ? { untrustedSource: input.untrustedSource } : {}),

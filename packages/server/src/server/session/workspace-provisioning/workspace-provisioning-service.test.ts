@@ -859,6 +859,28 @@ test("runInImportWorkspace uses an active requested workspace without creating a
   expect(await workspaceRegistry.listAll()).toEqual([workspace]);
 });
 
+test("runInImportWorkspace merges canonical additional directories into an existing workspace", async () => {
+  const cwd = path.join(tmpDir, "requested-with-roots");
+  const shared = path.join(tmpDir, "shared");
+  mkdirSync(cwd);
+  mkdirSync(shared);
+  const workspace = await provisioning.createWorkspaceForDirectory(cwd);
+
+  const result = await provisioning.runInImportWorkspace(
+    {
+      cwd,
+      requestedWorkspaceId: workspace.workspaceId,
+      additionalDirectories: [shared, shared],
+    },
+    async (target) => target,
+  );
+
+  expect(result.value.additionalDirectories).toEqual([shared]);
+  expect(await workspaceRegistry.get(workspace.workspaceId)).toMatchObject({
+    additionalDirectories: [shared],
+  });
+});
+
 test("runInImportWorkspace reuses an active workspace for an untargeted import", async () => {
   const cwd = path.join(tmpDir, "active-import");
   mkdirSync(cwd);

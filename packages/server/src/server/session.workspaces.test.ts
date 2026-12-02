@@ -9776,6 +9776,45 @@ test("workspace.create.response persists the first prompt as the initial title",
   expect(filterByType(emitted, "workspace_update")).toHaveLength(1);
 });
 
+test("workspace.create.request persists and returns Codex additional directories", async () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "paseo-workspace-roots-")));
+  const primary = path.join(root, "primary");
+  const shared = path.join(root, "shared");
+  mkdirSync(primary);
+  mkdirSync(shared);
+  const emitted: SessionOutboundMessage[] = [];
+  const workspaces = new Map<string, PersistedWorkspaceRecord>();
+  const session = createSessionForWorkspaceTests({ onMessage: (message) => emitted.push(message) });
+  session.workspaceRegistry.upsert = async (record: unknown) => {
+    const workspace = record as PersistedWorkspaceRecord;
+    workspaces.set(workspace.workspaceId, workspace);
+  };
+  session.workspaceRegistry.get = async (workspaceId: string) =>
+    workspaces.get(workspaceId) ?? null;
+
+  try {
+    await session.handleMessage({
+      type: "workspace.create.request",
+      requestId: "req-codex-additional-directories",
+      source: { kind: "directory", path: primary },
+      additionalDirectories: [shared, shared],
+    });
+
+    const response = findByType(emitted, "workspace.create.response");
+    expect(response?.payload.workspace).toMatchObject({
+      workspaceDirectory: primary,
+      additionalDirectories: [shared],
+    });
+    const workspaceId = response?.payload.workspace?.id as string;
+    expect(workspaces.get(workspaceId)).toMatchObject({
+      cwd: primary,
+      additionalDirectories: [shared],
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("workspace create emits through a matching workspace subscription", async () => {
   const emitted: SessionOutboundMessage[] = [];
   const workspaces = new Map<string, ReturnType<typeof createPersistedWorkspaceRecord>>();

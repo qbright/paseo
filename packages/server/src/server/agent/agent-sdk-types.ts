@@ -641,6 +641,7 @@ export interface ListImportableSessionsOptions {
 export interface ImportableProviderSession {
   providerHandleId: string;
   cwd: string;
+  additionalDirectories?: string[];
   title: string | null;
   firstPromptPreview: string | null;
   lastPromptPreview: string | null;
@@ -650,6 +651,7 @@ export interface ImportableProviderSession {
 export interface ImportProviderSessionInput {
   providerHandleId: string;
   cwd: string;
+  additionalDirectories?: string[];
 }
 
 export interface ImportProviderSessionContext {
@@ -731,6 +733,8 @@ export class RewindAppliedError extends Error {
 export interface AgentSessionConfig {
   provider: AgentProvider;
   cwd: string;
+  /** Additional roots exposed to providers that support multi-directory workspaces. */
+  additionalDirectories?: string[];
   /**
    * Provider-agnostic system/developer instruction string.
    * Mapped by each provider to its native instruction field.

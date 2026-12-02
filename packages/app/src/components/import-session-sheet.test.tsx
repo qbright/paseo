@@ -502,6 +502,7 @@ describe("ImportSessionSheet", () => {
         createProviderSessionEntry({
           providerId: "claude",
           providerLabel: "Claude Code",
+          additionalDirectories: ["/repo/shared", "/repo/docs"],
           title: null,
           firstPromptPreview: "Implement the importer sheet",
           lastPromptPreview: "Make the rows readable and provider opaque",
@@ -529,6 +530,13 @@ describe("ImportSessionSheet", () => {
     });
 
     await screen.findByText("Implement the importer sheet");
+    expect(
+      screen.getByTestId("import-session-row-main-directory-claude-provider-thread-1").textContent,
+    ).toBe("Main: /repo/paseo");
+    expect(
+      screen.getByTestId("import-session-row-additional-directories-claude-provider-thread-1")
+        .textContent,
+    ).toBe("Additional folders (2): /repo/shared, /repo/docs");
     screen.getByText("2h ago");
     screen.getByText("Make the rows readable and provider opaque");
   });
@@ -604,9 +612,10 @@ describe("ImportSessionSheet", () => {
         requestId: "recent-provider-sessions",
         entries: [
           createProviderSessionEntry({
-            providerId: "claude",
-            providerLabel: "Claude Code",
+            providerId: "codex",
+            providerLabel: "Codex",
             cwd: "/repo/paseo-realpath",
+            additionalDirectories: ["/repo/shared"],
           }),
         ],
       };
@@ -630,11 +639,11 @@ describe("ImportSessionSheet", () => {
         onClose,
         onImportedAgent,
         workspaceId: "ws-current",
-        snapshot: { supportsSnapshot: true, entries: [createSnapshotEntry("claude")] },
+        snapshot: { supportsSnapshot: true, entries: [createSnapshotEntry("codex")] },
       },
     );
 
-    const row = await screen.findByTestId("import-session-session-claude-provider-thread-1");
+    const row = await screen.findByTestId("import-session-session-codex-provider-thread-1");
     expect(events).toEqual(["fetch"]);
     fireEvent.click(row);
 
@@ -644,9 +653,10 @@ describe("ImportSessionSheet", () => {
 
     await waitFor(() => {
       expect(importAgent).toHaveBeenCalledWith({
-        providerId: "claude",
+        providerId: "codex",
         providerHandleId: "provider-thread-1",
         cwd: "/repo/paseo-realpath",
+        additionalDirectories: ["/repo/shared"],
         workspaceId: "ws-current",
       });
       expect(events).toEqual(["fetch", "close", "navigate"]);

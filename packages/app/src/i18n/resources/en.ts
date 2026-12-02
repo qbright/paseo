@@ -516,6 +516,8 @@ export const en = {
     },
     row: {
       importing: "Importing...",
+      mainDirectory: "Main: {{path}}",
+      additionalDirectories: "Additional folders ({{count}}): {{paths}}",
     },
   },
   workspace: {
@@ -1538,6 +1540,21 @@ export const en = {
       host: "Host",
     },
     titlePlaceholder: "Title (optional)",
+    additionalDirectories: {
+      label: "Additional folders",
+      none: "None",
+      count: "{{count}} folders",
+      selected: "Selected",
+      tooltip: "Give this Codex workspace access to more folders on the host",
+      searchPlaceholder: "Search folders on this host",
+      searching: "Searching folders...",
+      empty: "No matching folders.",
+      usePath: "Use this path",
+      usePathDescription: "Add the folder you typed",
+      mainDirectory: "Main folder: {{path}}",
+      hint: "Choose or enter absolute folder paths. Select a folder again to remove it.",
+      sameAsMain: "This is already the main folder.",
+    },
     errors: {
       hostDisconnected: "Host is not connected",
       createWorktreeFailed: "Failed to create worktree",

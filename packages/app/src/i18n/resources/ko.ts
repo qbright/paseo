@@ -518,6 +518,8 @@ export const ko: TranslationResources = {
     },
     row: {
       importing: "가져오는 중...",
+      mainDirectory: en.importSession.row.mainDirectory,
+      additionalDirectories: en.importSession.row.additionalDirectories,
     },
   },
   workspace: {
@@ -1534,6 +1536,7 @@ export const ko: TranslationResources = {
       host: "호스트",
     },
     titlePlaceholder: "제목(선택 사항)",
+    additionalDirectories: en.newWorkspace.additionalDirectories,
     errors: {
       hostDisconnected: "호스트가 연결되어 있지 않습니다",
       createWorktreeFailed: "워크트리를 생성하지 못했습니다",

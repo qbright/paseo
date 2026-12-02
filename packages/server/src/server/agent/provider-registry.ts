@@ -78,6 +78,7 @@ export interface ProviderDefinition extends AgentProviderDefinition {
    */
   derivedFromProviderId: string | null;
   supportsExactMcpPreapproval: boolean;
+  supportsAdditionalDirectories: boolean;
   supportsLaunchWrap: boolean;
   applyToolPolicy: (
     config: AgentSessionConfig,
@@ -162,6 +163,8 @@ interface ResolvedProvider {
 
 interface ProviderContract {
   supportsExactMcpPreapproval: boolean;
+  /** Sessions expose additional workspace roots alongside their main cwd. */
+  supportsAdditionalDirectories?: boolean;
   /** Sessions spawn their harness behind an `agent.open.before` wrap. */
   supportsLaunchWrap?: boolean;
   applyToolPolicy?: (provider: string, toolPolicy: ToolPolicy) => ToolPolicy;
@@ -170,7 +173,11 @@ interface ProviderContract {
 // Every built-in provider that starts a local harness honors a wrap; the mock providers start none.
 const PROVIDER_CONTRACTS: Record<string, ProviderContract> = {
   claude: { supportsExactMcpPreapproval: true, supportsLaunchWrap: true },
-  codex: { supportsExactMcpPreapproval: true, supportsLaunchWrap: true },
+  codex: {
+    supportsExactMcpPreapproval: true,
+    supportsLaunchWrap: true,
+    supportsAdditionalDirectories: true,
+  },
   copilot: { supportsExactMcpPreapproval: false, supportsLaunchWrap: true },
   opencode: { supportsExactMcpPreapproval: true, supportsLaunchWrap: true },
   pi: { supportsExactMcpPreapproval: false, supportsLaunchWrap: true },
@@ -772,6 +779,7 @@ function createRegistryEntry(
     enabled: resolved.enabled,
     derivedFromProviderId: resolved.derivedFromProviderId,
     supportsExactMcpPreapproval: resolved.contract.supportsExactMcpPreapproval,
+    supportsAdditionalDirectories: resolved.contract.supportsAdditionalDirectories === true,
     supportsLaunchWrap: resolved.contract.supportsLaunchWrap === true,
     applyToolPolicy: (config, toolPolicy) => {
       if (toolPolicy && !resolved.contract.supportsExactMcpPreapproval) {

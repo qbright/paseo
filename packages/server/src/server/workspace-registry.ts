@@ -55,6 +55,7 @@ const PersistedWorkspaceRecordSchema = z.object({
   workspaceId: z.string(),
   projectId: z.string(),
   cwd: z.string(),
+  additionalDirectories: z.array(z.string()).default([]),
   kind: z.enum(["local_checkout", "worktree", "directory"]),
   displayName: z.string(),
   // User-set title layered over the derived displayName. In Model B the title is
@@ -935,6 +936,7 @@ export function createPersistedWorkspaceRecord(input: {
   workspaceId: string;
   projectId: string;
   cwd: string;
+  additionalDirectories?: string[];
   kind: PersistedWorkspaceKind;
   displayName: string;
   title?: string | null;
@@ -958,6 +960,7 @@ export function createPersistedWorkspaceRecord(input: {
   return PersistedWorkspaceRecordSchema.parse({
     ...rest,
     background: background ?? false,
+    additionalDirectories: input.additionalDirectories ?? [],
     title: input.title ?? null,
     branch: input.branch ?? null,
     worktreeRoot: input.worktreeRoot ?? null,

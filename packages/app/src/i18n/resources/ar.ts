@@ -517,6 +517,8 @@ export const ar: TranslationResources = {
     },
     row: {
       importing: "جارٍ الاستيراد...",
+      mainDirectory: en.importSession.row.mainDirectory,
+      additionalDirectories: en.importSession.row.additionalDirectories,
     },
   },
   workspace: {
@@ -1527,6 +1529,7 @@ export const ar: TranslationResources = {
       host: "المضيف",
     },
     titlePlaceholder: "العنوان (اختياري)",
+    additionalDirectories: en.newWorkspace.additionalDirectories,
     errors: {
       hostDisconnected: "Host غير متصل",
       createWorktreeFailed: "فشل في إنشاء شجرة العمل",

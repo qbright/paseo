@@ -32,6 +32,7 @@ import { useCheckoutPrStatusQuery } from "@/git/use-pr-status-query";
 import { useCheckoutStatusQuery } from "@/git/use-status-query";
 import { ensureCheckoutStatus } from "@/git/checkout-status-cache";
 import { useDaemonConfig } from "@/hooks/use-daemon-config";
+import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 import { resolveTerminalProfiles } from "@getpaseo/protocol/terminal-profiles";
 import type { TerminalProfile } from "@getpaseo/protocol/messages";
 import { resolveLaunchTarget, type LaunchTarget } from "@/new-workspace-launch/target";
@@ -128,6 +129,10 @@ import {
   type ExistingWorktree,
 } from "./new-workspace/existing-worktrees";
 import { useNewWorkspaceForm } from "./new-workspace/form";
+import {
+  supportsAdditionalWorkspaceDirectories,
+  workspaceCreationAdditionalDirectories,
+} from "./new-workspace/additional-directories";
 import { ImportSessionButton } from "./new-workspace/import-session-button";
 import { useImportSession } from "@/hooks/use-import-session";
 import {
@@ -361,6 +366,7 @@ async function createMultiplicityWorkspace(input: {
   ) => void;
   serverId: string;
   createFailedMessage: string;
+  additionalDirectories: string[];
 }): Promise<WorkspaceCreationResult> {
   const projectId = getHostProjectId(input.project, input.serverId);
   if (!projectId) throw new Error("Project is not available on the selected host");
@@ -388,6 +394,9 @@ async function createMultiplicityWorkspace(input: {
           projectId,
         },
     ...(firstAgentContext ? { firstAgentContext } : {}),
+    ...(input.additionalDirectories.length > 0
+      ? { additionalDirectories: input.additionalDirectories }
+      : {}),
     ...(Object.keys(input.metadata).length > 0 ? { metadata: { ...input.metadata } } : {}),
   };
   const payload = await input.client.createWorkspace({
@@ -985,6 +994,7 @@ export function NewWorkspaceScreen({
     WorkspaceCreationResult | { workspace: null }
   >({ workspace: null });
   const [pendingAction, setPendingAction] = useState<"chat" | "empty" | "terminal" | null>(null);
+  const [additionalDirectories, setAdditionalDirectories] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const openAddProjectPicker = useOpenAddProject();
@@ -999,6 +1009,10 @@ export function NewWorkspaceScreen({
   const isStillOnCreateScreen = useNewWorkspaceScreenPresence();
   const isScreenFocused = useIsFocused();
   const projectPickHandlerId = useId();
+
+  useEffect(() => {
+    setAdditionalDirectories([]);
+  }, [selectedServerId]);
 
   // Launch target: what the composer submits to (chat agent, or a terminal
   // profile). Mirrors useWorkspaceIsolation's pattern below: the derived
@@ -1170,6 +1184,18 @@ export function NewWorkspaceScreen({
     canCreateWorktree,
     existingWorktrees,
     projectDirectory: selectedSourceDirectory,
+  });
+  const { entries: providerEntries } = useProvidersSnapshot(selectedServerId, {
+    cwd: workingDirectory ?? selectedSourceDirectory,
+  });
+  const selectedProviderSupportsAdditionalDirectories = supportsAdditionalWorkspaceDirectories(
+    providerEntries,
+    composerState?.selectedProvider,
+  );
+  const additionalDirectoriesForCreate = workspaceCreationAdditionalDirectories({
+    directories: additionalDirectories,
+    isTerminalLaunch,
+    providerSupportsAdditionalDirectories: selectedProviderSupportsAdditionalDirectories,
   });
 
   const {
@@ -1375,6 +1401,7 @@ export function NewWorkspaceScreen({
         mergeWorkspaces,
         serverId: selectedServerId,
         createFailedMessage: t("newWorkspace.errors.createWorktreeFailed"),
+        additionalDirectories: additionalDirectoriesForCreate,
       });
       setCreationResult(normalizedWorkspace);
       return normalizedWorkspace;
@@ -1382,6 +1409,7 @@ export function NewWorkspaceScreen({
     [
       creationIdentity,
       creationResult,
+      additionalDirectoriesForCreate,
       effectiveIsolation,
       launchTarget,
       mergeWorkspaces,
@@ -1655,6 +1683,13 @@ export function NewWorkspaceScreen({
       onChange: setManualLaunchTarget,
       profiles: terminalProfiles,
       disabled: isPending,
+    },
+    additionalDirectories: {
+      enabled: !isTerminalLaunch && selectedProviderSupportsAdditionalDirectories,
+      serverId: selectedServerId,
+      primaryDirectory: workingDirectory,
+      directories: additionalDirectories,
+      onChange: setAdditionalDirectories,
     },
   });
 

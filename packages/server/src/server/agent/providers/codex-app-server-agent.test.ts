@@ -30,6 +30,7 @@ import {
   mapCodexPlanUpdateToTodo,
   mapCodexPlanToToolCall,
   normalizeCodexOutputSchema,
+  readCodexRuntimeWorkspaceRoots,
   toAgentUsage,
 } from "./codex-app-server-agent.js";
 import { AgentTimeline, type TimelineEntry } from "../timeline/index.js";
@@ -212,6 +213,113 @@ function createFakeCodexAppServerProcess(spawn: () => ChildProcessWithoutNullStr
     spawn: () => spawn(),
   };
 }
+
+describe("Codex additional workspace roots", () => {
+  test.each(["thread/start", "thread/resume"] as const)(
+    "%s carries runtime roots and adds them to workspace-write configuration",
+    async (method) => {
+      const appServer = createFakeCodexAppServer();
+      const provider = createProviderWithFakeAppServer(appServer);
+      const config = createConfig({
+        cwd: "/workspace/project",
+        additionalDirectories: ["/workspace/shared", "/workspace/docs"],
+      });
+      const session =
+        method === "thread/start"
+          ? await provider.createSession(config)
+          : await provider.resumeSession({ sessionId: "saved-thread" }, config);
+
+      try {
+        await session.startTurn("inspect all roots");
+        await appServer.waitForTurnStart();
+        expect(
+          appServer.requests().find((request) => request.method === method)?.params,
+        ).toMatchObject({
+          runtimeWorkspaceRoots: ["/workspace/project", "/workspace/shared", "/workspace/docs"],
+          config: {
+            sandbox_workspace_write: {
+              writable_roots: ["/workspace/project", "/workspace/shared", "/workspace/docs"],
+            },
+          },
+        });
+        appServer.assertNoErrors();
+      } finally {
+        await session.close();
+      }
+    },
+  );
+
+  test("reads absolute runtime roots from the opening session_meta row", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "paseo-codex-rollout-"));
+    const rolloutPath = path.join(root, "rollout.jsonl");
+    try {
+      writeFileSync(
+        rolloutPath,
+        `${JSON.stringify({
+          type: "session_meta",
+          payload: {
+            runtime_workspace_roots: [
+              "/workspace/project",
+              "/workspace/shared",
+              "relative/folder",
+              42,
+            ],
+          },
+        })}\n${JSON.stringify({ type: "response_item" })}\n`,
+      );
+
+      await expect(readCodexRuntimeWorkspaceRoots(rolloutPath)).resolves.toEqual([
+        "/workspace/project",
+        "/workspace/shared",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("lists rollout roots as additional directories without repeating the main cwd", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "paseo-codex-import-roots-"));
+    const primary = path.join(root, "primary");
+    const shared = path.join(root, "shared");
+    const rolloutPath = path.join(root, "rollout.jsonl");
+    mkdirSync(primary);
+    mkdirSync(shared);
+    writeFileSync(
+      rolloutPath,
+      `${JSON.stringify({
+        type: "session_meta",
+        payload: { runtime_workspace_roots: [primary, shared, shared, "relative"] },
+      })}\n`,
+    );
+    const appServer = createFakeCodexAppServer({
+      "thread/list": () => ({
+        data: [
+          {
+            id: "thread-with-roots",
+            cwd: primary,
+            path: rolloutPath,
+            preview: "Multi-root session",
+            updatedAt: 1,
+          },
+        ],
+      }),
+    });
+    const provider = createProviderWithFakeAppServer(appServer);
+
+    try {
+      await expect(provider.listImportableSessions({ cwd: primary })).resolves.toEqual([
+        expect.objectContaining({
+          providerHandleId: "thread-with-roots",
+          cwd: primary,
+          additionalDirectories: [shared],
+        }),
+      ]);
+      appServer.assertNoErrors();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
 
 async function startPublicSteeringSession(
   appServer: FakeCodexAppServer,

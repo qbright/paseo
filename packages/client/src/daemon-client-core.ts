@@ -260,6 +260,7 @@ const PROJECT_GITHUB_CLONE_TIMEOUT_MS = 5 * 60 * 1000;
 
 interface ImportAgentInputBase {
   cwd?: string;
+  additionalDirectories?: string[];
   workspaceId?: string;
   labels?: Record<string, string>;
 }
@@ -618,6 +619,8 @@ export interface CreateAgentRequestOptions extends AgentConfigOverrides {
 export interface CreateWorkspaceRequestOptions {
   source: WorkspaceCreateRequest["source"];
   title?: string;
+  /** Additional roots exposed to Codex CLI; the source directory remains the main root. */
+  additionalDirectories?: string[];
   /** Plugin-owned data stored on the workspace. Needs a host with `entityMetadata`. */
   metadata?: WorkspaceCreateRequest["metadata"];
   /** Workspace discovery visibility; contents retain normal durability. */
@@ -4157,6 +4160,9 @@ export class DaemonClientCore {
         ? { providerId: input.providerId, providerHandleId: input.providerHandleId }
         : { provider: input.provider, sessionId: input.sessionId }),
       ...(input.cwd ? { cwd: input.cwd } : {}),
+      ...(input.additionalDirectories !== undefined
+        ? { additionalDirectories: input.additionalDirectories }
+        : {}),
       ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
       ...(input.labels && Object.keys(input.labels).length > 0 ? { labels: input.labels } : {}),
     });
@@ -5983,6 +5989,9 @@ export class DaemonClientCore {
       message: {
         type: "workspace.create.request",
         source: input.source,
+        ...(input.additionalDirectories !== undefined
+          ? { additionalDirectories: input.additionalDirectories }
+          : {}),
         // COMPAT(workspaceRequestReceipts): added in v0.8.0; remove after 2027-03-15 once the daemon floor supports workspace receipts.
         ...(this.lastServerInfoMessage?.features?.workspaceRequestReceipts &&
         input.idempotencyKey !== undefined

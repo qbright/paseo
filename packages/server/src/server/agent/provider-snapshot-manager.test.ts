@@ -567,9 +567,18 @@ describe("ProviderSnapshotManager public surface", () => {
       const snapshot = manager.getSnapshot("/tmp/project").records.map(({ entry }) => entry);
       const byProvider = (provider: string) =>
         snapshot.find((entry) => entry.provider === provider);
-      expect(byProvider("codex")).toMatchObject({ status: "loading", launchWrap: true });
-      expect(byProvider("my-codex")).toMatchObject({ status: "loading", launchWrap: true });
+      expect(byProvider("codex")).toMatchObject({
+        status: "loading",
+        launchWrap: true,
+        supportsAdditionalDirectories: true,
+      });
+      expect(byProvider("my-codex")).toMatchObject({
+        status: "loading",
+        launchWrap: true,
+        supportsAdditionalDirectories: true,
+      });
       expect(byProvider("claude")).toMatchObject({ status: "loading", launchWrap: true });
+      expect(byProvider("claude")).not.toHaveProperty("supportsAdditionalDirectories");
     } finally {
       manager.destroy();
     }

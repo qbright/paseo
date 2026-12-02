@@ -401,6 +401,9 @@ function buildStoredAgentConfig(record: StoredAgentRecord): AgentSessionConfig {
   if (record.config.thinkingOptionId != null) {
     config.thinkingOptionId = record.config.thinkingOptionId;
   }
+  if (record.config.additionalDirectories != null) {
+    config.additionalDirectories = record.config.additionalDirectories;
+  }
   if (record.config.providerOptions != null) {
     config.providerOptions = record.config.providerOptions;
   }
@@ -2333,6 +2336,7 @@ export class AgentManager {
     provider: AgentProvider;
     providerHandleId: string;
     cwd: string;
+    additionalDirectories?: string[];
     workspaceId: string;
     labels?: Record<string, string>;
   }): Promise<ManagedAgent> {
@@ -2347,6 +2351,7 @@ export class AgentManager {
       provider: AgentProvider;
       providerHandleId: string;
       cwd: string;
+      additionalDirectories?: string[];
       workspaceId: string;
       labels?: Record<string, string>;
     },
@@ -2364,6 +2369,9 @@ export class AgentManager {
       {
         provider: input.provider,
         cwd: input.cwd,
+        ...(input.additionalDirectories?.length
+          ? { additionalDirectories: input.additionalDirectories }
+          : {}),
       },
       resolvedAgentId,
       { resolveDefaultModel: false },
@@ -2389,6 +2397,9 @@ export class AgentManager {
       {
         providerHandleId: input.providerHandleId,
         cwd: input.cwd,
+        ...(input.additionalDirectories?.length
+          ? { additionalDirectories: input.additionalDirectories }
+          : {}),
       },
       { config: providerLaunchConfig, storedConfig, launchContext },
     );

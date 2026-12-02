@@ -521,6 +521,8 @@ export const ru: TranslationResources = {
     },
     row: {
       importing: "Импортируется...",
+      mainDirectory: en.importSession.row.mainDirectory,
+      additionalDirectories: en.importSession.row.additionalDirectories,
     },
   },
   workspace: {
@@ -1547,6 +1549,7 @@ export const ru: TranslationResources = {
       host: "Хост",
     },
     titlePlaceholder: "Заголовок (необязательно)",
+    additionalDirectories: en.newWorkspace.additionalDirectories,
     errors: {
       hostDisconnected: "Хост не подключён",
       createWorktreeFailed: "Не удалось создать worktree.",

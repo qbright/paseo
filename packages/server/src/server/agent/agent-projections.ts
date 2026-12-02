@@ -429,6 +429,9 @@ export function toRecentProviderSessionDescriptorPayload(
     providerLabel: options.providerLabel,
     providerHandleId: session.providerHandleId,
     cwd: session.cwd,
+    ...(session.additionalDirectories?.length
+      ? { additionalDirectories: session.additionalDirectories }
+      : {}),
     title: session.title,
     firstPromptPreview: session.firstPromptPreview,
     lastPromptPreview: session.lastPromptPreview,
@@ -446,6 +449,9 @@ function buildSerializableConfig(config: AgentSessionConfig): SerializableAgentC
   }
   if (config.thinkingOptionId) {
     serializable.thinkingOptionId = config.thinkingOptionId;
+  }
+  if (config.additionalDirectories?.length) {
+    serializable.additionalDirectories = config.additionalDirectories;
   }
   if (config.providerOptions !== undefined) {
     const providerOptions = sanitizeOptionalJson(config.providerOptions);

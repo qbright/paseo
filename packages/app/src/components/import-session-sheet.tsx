@@ -32,6 +32,7 @@ import { useHostProjects } from "@/projects/host-projects";
 import { useHostFeature } from "@/runtime/host-features";
 import { useHosts } from "@/runtime/host-runtime";
 import { i18n } from "@/i18n/i18next";
+import { shortenPath } from "@/utils/shorten-path";
 import {
   aggregateSessionEntries,
   ALL_FILTER_VALUE,
@@ -379,6 +380,25 @@ function ImportSessionSheetRow({
             {folder}
           </Text>
         ) : null}
+        <Text
+          style={styles.rowFolder}
+          numberOfLines={1}
+          testID={`import-session-row-main-directory-${entry.providerId}-${entry.providerHandleId}`}
+        >
+          {t("importSession.row.mainDirectory", { path: shortenPath(entry.cwd) })}
+        </Text>
+        {(entry.additionalDirectories?.length ?? 0) > 0 ? (
+          <Text
+            style={styles.rowFolder}
+            numberOfLines={2}
+            testID={`import-session-row-additional-directories-${entry.providerId}-${entry.providerHandleId}`}
+          >
+            {t("importSession.row.additionalDirectories", {
+              count: entry.additionalDirectories?.length ?? 0,
+              paths: (entry.additionalDirectories ?? []).map(shortenPath).join(", "),
+            })}
+          </Text>
+        ) : null}
       </View>
     </Pressable>
   );
@@ -715,6 +735,9 @@ export function ImportSessionSheet({
         providerId: entry.providerId,
         providerHandleId: entry.providerHandleId,
         cwd: entry.cwd,
+        ...(entry.additionalDirectories?.length
+          ? { additionalDirectories: entry.additionalDirectories }
+          : {}),
         ...(target.workspaceId ? { workspaceId: target.workspaceId } : {}),
       });
       // A pending import keeps the listing and navigation from the host it was sent to.

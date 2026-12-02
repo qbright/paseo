@@ -521,6 +521,8 @@ export const ptBR: TranslationResources = {
     },
     row: {
       importing: "Importando...",
+      mainDirectory: en.importSession.row.mainDirectory,
+      additionalDirectories: en.importSession.row.additionalDirectories,
     },
   },
   workspace: {
@@ -1554,6 +1556,7 @@ export const ptBR: TranslationResources = {
       host: "Host",
     },
     titlePlaceholder: "Título (opcional)",
+    additionalDirectories: en.newWorkspace.additionalDirectories,
     errors: {
       hostDisconnected: "Host não está conectado",
       createWorktreeFailed: "Falha ao criar worktree",
