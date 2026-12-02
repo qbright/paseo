@@ -6,10 +6,10 @@ import { selectCheckSummary, type CheckSummary } from "./check-summary";
 import type { WorkspaceServiceSummary } from "./service-summary";
 
 /**
- * What ends up on the line under a workspace title, in the order it is read: where the
- * workspace lives, what change it belongs to, whether that change is passing, what it is
- * running, and what someone filed it under. Identity first, then the work, then the work's
- * state, then the labels a person put on it.
+ * What ends up on the line under a workspace title, in the order it is read: what change the
+ * workspace belongs to, whether that change is passing, what it is running, and what someone
+ * filed it under. The host identity stays on the title line. Work first, then the work's state,
+ * then the labels a person put on it.
  *
  * Labels are one item rather than one per label: they are drawn as a run of chips with a single
  * separator in front of them, so the line reads as four peers however many labels a workspace
@@ -18,7 +18,6 @@ import type { WorkspaceServiceSummary } from "./service-summary";
 export type MetaRowItem =
   | { kind: "branch"; name: string }
   | { kind: "project"; name: string }
-  | { kind: "host" }
   | { kind: "changeRequest"; hint: PrHint }
   | { kind: "checks"; summary: CheckSummary; label: boolean }
   | { kind: "services"; summary: WorkspaceServiceSummary }
@@ -31,29 +30,18 @@ export type MetaRowItem =
  * toggle answers for itself, so a row can end up showing checks with no change request beside
  * them, and CI resolves from the hint even when the hint itself is not drawn.
  *
- * The host is filtered upstream, where the badge map is built: a host that should show nothing
- * has no badge to hand down, so by the time a row sees one it is meant to be drawn.
  */
 export function selectMetaRowItems(input: {
   currentBranch: string | null;
   projectName: string | null;
-  hasHostBadge: boolean;
   prHint: PrHint | null;
   serviceSummary: WorkspaceServiceSummary | null;
   labels: readonly WorkspaceLabelDefinition[];
   visible: SidebarRowItems;
   checksDisplay: SidebarChecksDisplay;
 }): MetaRowItem[] {
-  const {
-    currentBranch,
-    projectName,
-    hasHostBadge,
-    prHint,
-    serviceSummary,
-    labels,
-    visible,
-    checksDisplay,
-  } = input;
+  const { currentBranch, projectName, prHint, serviceSummary, labels, visible, checksDisplay } =
+    input;
   const items: MetaRowItem[] = [];
 
   if (currentBranch && visible.branch) {
@@ -61,9 +49,6 @@ export function selectMetaRowItems(input: {
   }
   if (projectName && visible.project) {
     items.push({ kind: "project", name: projectName });
-  }
-  if (hasHostBadge) {
-    items.push({ kind: "host" });
   }
   if (prHint && visible.changeRequest) {
     items.push({ kind: "changeRequest", hint: prHint });

@@ -41,8 +41,8 @@ export const HOST_BADGE_DISPLAYS: readonly HostBadgeDisplay[] = ["name", "icon",
  * - `icon` is omitted while untouched ("Auto") so existing records stay byte-for-byte compatible
  *   with older builds whose stored appearance schema is strict. An unknown icon string written by
  *   a newer build is preserved on disk and falls back at render time via `resolveHostIcon`.
- * - `badgeDisplay` is null while untouched so runtime defaults apply (hidden for local / name for
- *   remote) without baking runtime facts at parse time.
+ * - `badgeDisplay` is null while untouched so the default can be resolved at render time. Every
+ *   host shows its name by default when the sidebar spans multiple hosts.
  */
 export interface HostAppearance {
   color: HostColor;
@@ -100,7 +100,7 @@ export function resolveHostBadgeDisplay(input: {
   if (input.localHostResolutionPending) {
     return null;
   }
-  return input.isLocalHost ? "hidden" : "name";
+  return "name";
 }
 
 export interface HostBadgeModel {

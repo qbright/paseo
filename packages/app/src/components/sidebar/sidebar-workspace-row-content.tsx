@@ -13,6 +13,7 @@ import {
 } from "@/components/sidebar/workspace-meta-row";
 import { WorkspaceHoverCard } from "@/components/workspace-hover-card";
 import type { HostBadgeModel } from "@/hosts/appearance";
+import { HostBadge } from "@/hosts/host-badge";
 import type { SidebarWorkspaceEntry } from "@/hooks/use-sidebar-workspaces-list";
 import {
   hasSidebarWorkspaceTrailing,
@@ -209,17 +210,20 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
         <View style={leadingWrapperStyle}>{leadingVisual}</View>
         <View style={styles.workspaceContentColumn}>
           <View style={styles.workspaceTitleRow}>
-            {titleEditor ? (
-              <View style={styles.workspaceTitleEditorSlot}>{titleEditor}</View>
-            ) : (
-              <Text
-                style={workspaceBranchTextStyle}
-                numberOfLines={1}
-                testID={`sidebar-workspace-title-${workspace.workspaceKey}`}
-              >
-                {workspaceLabel}
-              </Text>
-            )}
+            <View style={styles.workspaceTitleIdentity}>
+              {titleEditor ? (
+                <View style={styles.workspaceTitleEditorSlot}>{titleEditor}</View>
+              ) : (
+                <Text
+                  style={workspaceBranchTextStyle}
+                  numberOfLines={1}
+                  testID={`sidebar-workspace-title-${workspace.workspaceKey}`}
+                >
+                  {workspaceLabel}
+                </Text>
+              )}
+              {hostBadge ? <HostBadge badge={hostBadge} /> : null}
+            </View>
             <View style={sidebarWorkspaceRowStyles.rowRight}>{children}</View>
           </View>
           <View style={metaWrapperStyle}>
@@ -227,7 +231,6 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
               backdrop={backdrop}
               currentBranch={workspace.currentBranch}
               projectName={leadingProjectName}
-              hostBadge={hostBadge ?? null}
               prHint={workspace.prHint}
               serviceSummary={serviceSummary}
               labels={labels}
@@ -643,8 +646,15 @@ const styles = StyleSheet.create((theme) => ({
   },
   workspaceTitleRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
+    gap: theme.spacing[2],
+  },
+  workspaceTitleIdentity: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
     gap: theme.spacing[2],
   },
   shortcutBadgeOverlay: {
@@ -702,8 +712,8 @@ const styles = StyleSheet.create((theme) => ({
     backgroundColor: theme.colors.foregroundExtraMuted,
     opacity: 0.3,
   },
-  // The title owns the first line outright now that the host, change request and CI moved
-  // to the meta row, so it takes the full width the trailing slot leaves behind.
+  // The title and host share the first line. The host badge yields first when space is tight,
+  // while the title keeps the width left by the trailing actions.
   workspaceBranchText: {
     color: theme.colors.foreground,
     fontSize: theme.fontSize.base,

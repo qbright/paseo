@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { DropdownTrigger } from "@/components/ui/dropdown-trigger";
 import { AdaptiveRenameModal } from "@/components/rename-modal";
-import { WorkspaceMetaRow } from "@/components/sidebar/workspace-meta-row";
 import { useToast } from "@/contexts/toast-context";
 import { SettingsSection } from "@/components/settings/headings/settings-section";
 import {
@@ -27,6 +26,7 @@ import {
   type HostIcon,
 } from "@/hosts/appearance";
 import { HostIconGlyph } from "@/hosts/host-icon-glyph";
+import { HostBadge } from "@/hosts/host-badge";
 import { useLocalDaemonServerIdState } from "@/hooks/use-is-local-daemon";
 import { useHostMutations } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
@@ -339,20 +339,15 @@ function BadgePreview({
           },
     [badgeDisplay, host.serverId, host.label, host.appearance.color, resolvedIcon],
   );
-  // The real sidebar row, so the preview can't drift from what the setting actually does.
+  // Match the sidebar's title row so the preview can't drift from what the setting actually does.
   return (
     <View style={styles.preview} testID="host-appearance-preview">
-      <Text style={styles.previewTitle} numberOfLines={1}>
-        {t("settings.host.appearance.preview.workspaceName")}
-      </Text>
-      <WorkspaceMetaRow
-        backdrop="surfaceSidebar"
-        currentBranch={null}
-        projectName={null}
-        hostBadge={hostBadge}
-        prHint={null}
-        serviceSummary={null}
-      />
+      <View style={styles.previewTitleRow}>
+        <Text style={styles.previewTitle} numberOfLines={1}>
+          {t("settings.host.appearance.preview.workspaceName")}
+        </Text>
+        {hostBadge ? <HostBadge badge={hostBadge} /> : null}
+      </View>
     </View>
   );
 }
@@ -471,6 +466,13 @@ const styles = StyleSheet.create((theme) => ({
     borderTopWidth: theme.borderWidth[1],
     borderTopColor: theme.colors.border,
     backgroundColor: theme.colors.surfaceSidebar,
+  },
+  previewTitleRow: {
+    width: "100%",
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.spacing[2],
   },
   previewTitle: {
     color: theme.colors.foregroundMuted,

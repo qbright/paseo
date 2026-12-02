@@ -8,8 +8,7 @@ import {
   workspaceLabelKey,
   type WorkspaceLabelDefinition,
 } from "@getpaseo/protocol/workspace-labels";
-import type { HostBadgeModel } from "@/hosts/appearance";
-import { HostBadge, HOST_BADGE_ICON_SIZE } from "@/hosts/host-badge";
+import { HOST_BADGE_ICON_SIZE } from "@/hosts/host-badge";
 import { WorkspaceLabelChip, WORKSPACE_LABEL_CHIP_INSET } from "@/workspace-labels/chip";
 import type { PrHint } from "@/git/pr-hint";
 import { getForgePresentation, normalizeForge } from "@/git/forge";
@@ -53,13 +52,13 @@ const mutedMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted })
 const dangerMapping = (theme: Theme) => ({ color: theme.colors.statusDanger });
 
 /**
- * The subtitle under a workspace title: which host it lives on, its change request, that
- * change request's CI, any running service, and the labels someone put on it. Everything the
- * row knows about a workspace that isn't its name.
+ * The subtitle under a workspace title: its change request, that change request's CI, any
+ * running service, and the labels someone put on it. Everything the row knows about a
+ * workspace that isn't its name or host.
  *
- * Items are peers separated by a dot rather than ranked by chrome. The host used to be a
- * tinted pill on the title line, which made it the loudest thing in a row whose subject is
- * the title; flattening it lets the line read as one piece of secondary text.
+ * Items are peers separated by a dot rather than ranked by chrome. The host identity stays on
+ * the title line because it qualifies the workspace name; the remaining facts form one piece
+ * of secondary text.
  *
  * Labels are the one exception, and a deliberate one. Everything else here reports state, and
  * state has its own colors — a label is a name a person chose, so it carries its own identity
@@ -72,7 +71,6 @@ const dangerMapping = (theme: Theme) => ({ color: theme.colors.statusDanger });
 export function WorkspaceMetaRow({
   currentBranch,
   projectName,
-  hostBadge,
   prHint,
   serviceSummary,
   labels = EMPTY_LABELS,
@@ -81,7 +79,6 @@ export function WorkspaceMetaRow({
 }: {
   currentBranch: string | null;
   projectName: string | null;
-  hostBadge: HostBadgeModel | null;
   prHint: PrHint | null;
   serviceSummary: WorkspaceServiceSummary | null;
   labels?: readonly WorkspaceLabelDefinition[];
@@ -93,7 +90,6 @@ export function WorkspaceMetaRow({
   const items = selectMetaRowItems({
     currentBranch,
     projectName,
-    hasHostBadge: hostBadge !== null,
     prHint,
     serviceSummary,
     labels,
@@ -119,7 +115,7 @@ export function WorkspaceMetaRow({
               ·
             </Text>
           ) : null}
-          <MetaItemNode item={item} hostBadge={hostBadge} leading={index === 0} />
+          <MetaItemNode item={item} leading={index === 0} />
         </Fragment>
       ))}
       {workspace ? (
@@ -131,11 +127,9 @@ export function WorkspaceMetaRow({
 
 function MetaItemNode({
   item,
-  hostBadge,
   leading,
 }: {
   item: MetaRowItem;
-  hostBadge: HostBadgeModel | null;
   /** First on the line, so this item's ink sets the rail the title above it already uses. */
   leading: boolean;
 }): ReactNode {
@@ -144,9 +138,6 @@ function MetaItemNode({
   }
   if (item.kind === "project") {
     return <IdentityItem kind="project" name={item.name} />;
-  }
-  if (item.kind === "host") {
-    return hostBadge ? <HostBadge badge={hostBadge} /> : null;
   }
   if (item.kind === "changeRequest") {
     return <PullRequestItem hint={item.hint} />;
