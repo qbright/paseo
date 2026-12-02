@@ -346,7 +346,7 @@ function BadgePreview({
         <Text style={styles.previewTitle} numberOfLines={1}>
           {t("settings.host.appearance.preview.workspaceName")}
         </Text>
-        {hostBadge ? <HostBadge badge={hostBadge} /> : null}
+        {hostBadge ? <HostBadge badge={hostBadge} compact /> : null}
       </View>
     </View>
   );

@@ -102,13 +102,10 @@ describe("resolveHostIcon", () => {
 });
 
 describe("resolveHostBadgeDisplay", () => {
-  it("names the local and remote hosts until the user chooses", () => {
+  it("hides the local host until the user chooses", () => {
     expect(
       resolveHostBadgeDisplay({ appearance: defaultHostAppearance(), isLocalHost: true }),
-    ).toBe("name");
-    expect(
-      resolveHostBadgeDisplay({ appearance: defaultHostAppearance(), isLocalHost: false }),
-    ).toBe("name");
+    ).toBe("hidden");
   });
 
   it("names a remote host until the user chooses", () => {
@@ -203,13 +200,13 @@ describe("selectHostBadges", () => {
     expect(badges.get("alpha")?.label).toBe("alpha");
   });
 
-  it("names an untouched local host alongside its remote sibling", () => {
+  it("hides an untouched local host while its remote sibling shows", () => {
     const badges = selectHostBadges({
       hosts: [host("alpha", "Alpha"), host("beta", "Beta")],
       localServerId: "alpha",
       enabled: true,
     });
-    expect(badges.get("alpha")?.label).toBe("Alpha");
+    expect(badges.has("alpha")).toBe(false);
     expect(badges.get("beta")?.label).toBe("Beta");
   });
 

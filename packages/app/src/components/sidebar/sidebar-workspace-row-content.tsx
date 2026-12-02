@@ -222,7 +222,7 @@ export const SidebarWorkspaceRowContent = memo(function SidebarWorkspaceRowConte
                   {workspaceLabel}
                 </Text>
               )}
-              {hostBadge ? <HostBadge badge={hostBadge} /> : null}
+              {hostBadge ? <HostBadge badge={hostBadge} compact /> : null}
             </View>
             <View style={sidebarWorkspaceRowStyles.rowRight}>{children}</View>
           </View>
