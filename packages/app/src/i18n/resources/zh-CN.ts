@@ -1530,6 +1530,7 @@ export const zhCN: TranslationResources = {
       usePath: "使用此路径",
       usePathDescription: "添加手动输入的目录",
       browse: "直接选择目录…",
+      browseSelect: "打开此目录",
       browseFailed: "无法打开目录选择器。",
       mainDirectory: "主目录：{{path}}",
       hint: "选择或输入绝对路径；再次选择已添加目录可移除。",

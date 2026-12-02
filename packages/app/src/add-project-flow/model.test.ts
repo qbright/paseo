@@ -19,6 +19,7 @@ import {
   buildManualGithubRepositoryChoices,
   checkoutName,
   defaultProjectLocation,
+  directoryRoot,
   joinDirectoryPath,
   parentDirectory,
   validateNewFolderName,
@@ -35,7 +36,7 @@ const HOST: AddProjectHost = {
   canSearchGithubRepositories: true,
   canCreateDirectory: true,
 };
-const REMOTE: AddProjectHost = { ...HOST, serverId: "host-2", label: "Remote", canBrowse: false };
+const REMOTE: AddProjectHost = { ...HOST, serverId: "host-2", label: "Remote" };
 const REMOTE_OFFLINE: AddProjectHost = { ...REMOTE, online: false };
 
 const KEY = { key: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
@@ -216,7 +217,10 @@ describe("Add Project options", () => {
 
   it("keeps a drive or filesystem root when deriving and joining a location", () => {
     expect(parentDirectory("C:\\repo")).toBe("C:\\");
+    expect(parentDirectory("D:\\work\\repo")).toBe("D:\\work");
     expect(parentDirectory("/repo")).toBe("/");
+    expect(parentDirectory("/home/user/repo")).toBe("/home/user");
+    expect(parentDirectory("~/work/repo")).toBe("~/work");
     expect(parentDirectory("\\\\nas\\work")).toBeNull();
     expect(parentDirectory("\\\\nas\\work\\app")).toBe("\\\\nas\\work");
     expect(defaultProjectLocation({ remembered: undefined, projectPaths: ["\\\\nas\\work"] })).toBe(
@@ -225,6 +229,12 @@ describe("Add Project options", () => {
     expect(parentDirectory("/code/app")).toBe("/code");
     expect(joinDirectoryPath("C:\\", "new-project")).toBe("C:\\new-project");
     expect(joinDirectoryPath("/", "new-project")).toBe("/new-project");
+    expect(joinDirectoryPath("~/work", "new-project")).toBe("~/work/new-project");
+    expect(joinDirectoryPath("\\\\nas\\work", "new-project")).toBe("\\\\nas\\work\\new-project");
+    expect(directoryRoot("D:\\work\\repo")).toBe("D:\\");
+    expect(directoryRoot("/home/user/repo")).toBe("/");
+    expect(directoryRoot("\\\\nas\\work\\app")).toBe("\\\\nas\\work");
+    expect(directoryRoot("~/work/repo")).toBeNull();
     expect(defaultProjectLocation({ remembered: undefined, projectPaths: ["C:\\repo"] })).toBe(
       "C:\\",
     );

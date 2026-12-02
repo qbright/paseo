@@ -1552,6 +1552,7 @@ export const en = {
       usePath: "Use this path",
       usePathDescription: "Add the folder you typed",
       browse: "Select folder…",
+      browseSelect: "Open this folder",
       browseFailed: "Unable to open the folder picker.",
       mainDirectory: "Main folder: {{path}}",
       hint: "Choose or enter absolute folder paths. Select a folder again to remove it.",

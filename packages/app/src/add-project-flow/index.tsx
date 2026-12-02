@@ -3,14 +3,16 @@ import { Text, View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { Folder, FolderPlus, Plus } from "lucide-react-native";
 import { AdaptiveModalSheet, type SheetKeyboard } from "@/components/adaptive-modal-sheet";
+import { HostDirectoryBrowserSheet } from "@/components/host-directory-browser-sheet";
 import { HostPicker } from "@/components/hosts/host-picker";
 import { GitHubIcon } from "@/components/icons/github-icon";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl, type SegmentedControlOption } from "@/components/ui/segmented-control";
-import { useIsCompactFormFactor } from "@/constants/layout";
+import { getIsElectronRuntime, useIsCompactFormFactor } from "@/constants/layout";
 import { useAddHost } from "@/hosts/add-host";
 import { HostStatusIcon } from "@/hosts/host-status-icon";
 import { useHardwareKeyboardPresent, type KeyboardInputEvent } from "@/keyboard";
+import { useIsLocalDaemon } from "@/hooks/use-is-local-daemon";
 import { Shortcut } from "@/components/ui/shortcut";
 import {
   FieldTrigger,
@@ -43,11 +45,12 @@ import {
   setAddProjectQuery,
   setNewFolderName,
   type AddProjectTab,
+  type AddProjectHost,
 } from "./model";
 import { NewFolderTab, useNewFolderTab } from "./new-folder-tab";
 import { defaultProjectLocation } from "./options";
 import type { AddProjectTabView } from "./tab-view";
-import { useAddProjectActions } from "./use-add-project-actions";
+import { useAddProjectActions, type AddProjectActions } from "./use-add-project-actions";
 import { useAddProjectHosts } from "./use-add-project-hosts";
 
 const SNAP_POINTS = ["90%"];
@@ -101,6 +104,50 @@ function buildTabOptions(
   );
 }
 
+function useAddProjectDirectoryBrowser({
+  host,
+  offline,
+  initialPath,
+  actions,
+}: {
+  host: AddProjectHost | null;
+  offline: boolean;
+  initialPath: string;
+  actions: AddProjectActions;
+}): { browse: () => void; browser: ReactNode } {
+  const isLocalDaemon = useIsLocalDaemon(host?.serverId ?? "");
+  const [browseOpen, setBrowseOpen] = useState(false);
+  const browse = useCallback(() => {
+    if (!host?.canBrowse || offline) return;
+    if (getIsElectronRuntime() && isLocalDaemon) {
+      actions.browse();
+      return;
+    }
+    setBrowseOpen(true);
+  }, [actions, host?.canBrowse, isLocalDaemon, offline]);
+  const close = useCallback(() => setBrowseOpen(false), []);
+  const select = useCallback(
+    (path: string) => {
+      setBrowseOpen(false);
+      actions.openFolder(path);
+    },
+    [actions],
+  );
+  const browser =
+    browseOpen && host ? (
+      <HostDirectoryBrowserSheet
+        hostId={host.serverId}
+        hostLabel={host.label}
+        initialPath={initialPath}
+        title="Browse folders"
+        selectLabel="Open this folder"
+        onClose={close}
+        onSelect={select}
+      />
+    ) : null;
+  return { browse, browser };
+}
+
 interface AddProjectFlowProps {
   request: AddProjectFlowRequest;
   onClose: () => void;
@@ -141,6 +188,12 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
   // An offline host keeps its drafts, but nothing submits until it is back or the user picks
   // another host. Gated here, once, so the footer, Enter and the native Go key all agree.
   const offline = host?.online === false;
+  const directoryBrowser = useAddProjectDirectoryBrowser({
+    host,
+    offline,
+    initialPath: defaultLocation,
+    actions,
+  });
   const existing = blockSubmitWhen(
     offline,
     useExistingTab({ state, host, recommendedPaths, actions }),
@@ -276,7 +329,7 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
         autoFocus={keyboardPresent}
         onQueryChange={changeQuery}
         onSelectRow={selectRow}
-        onBrowse={actions.browse}
+        onBrowse={directoryBrowser.browse}
       />
     );
   } else if (state.tab === "clone") {
@@ -309,33 +362,36 @@ export function AddProjectFlow({ request, onClose }: AddProjectFlowProps) {
   }
 
   return (
-    <AdaptiveModalSheet
-      visible
-      onClose={onClose}
-      header={header}
-      footer={footer}
-      footerContainerStyle={isCompact ? styles.footerContainerCompact : undefined}
-      snapPoints={SNAP_POINTS}
-      desktopHeight={DESKTOP_HEIGHT}
-      scrollable={false}
-      keyboard={keyboard}
-      contentStyle={styles.content}
-      testID="add-project-flow"
-    >
-      {host ? (
-        <SegmentedControl
-          options={tabOptions}
-          value={state.tab}
-          onValueChange={selectTab}
-          fill
-          testID="add-project-flow-tabs"
-        />
-      ) : null}
-      {/* Keyed by tab so each tab's input mounts with its own draft and takes focus. */}
-      <View key={host ? state.tab : "no-host"} style={styles.tabBody}>
-        {body}
-      </View>
-    </AdaptiveModalSheet>
+    <>
+      <AdaptiveModalSheet
+        visible
+        onClose={onClose}
+        header={header}
+        footer={footer}
+        footerContainerStyle={isCompact ? styles.footerContainerCompact : undefined}
+        snapPoints={SNAP_POINTS}
+        desktopHeight={DESKTOP_HEIGHT}
+        scrollable={false}
+        keyboard={keyboard}
+        contentStyle={styles.content}
+        testID="add-project-flow"
+      >
+        {host ? (
+          <SegmentedControl
+            options={tabOptions}
+            value={state.tab}
+            onValueChange={selectTab}
+            fill
+            testID="add-project-flow-tabs"
+          />
+        ) : null}
+        {/* Keyed by tab so each tab's input mounts with its own draft and takes focus. */}
+        <View key={host ? state.tab : "no-host"} style={styles.tabBody}>
+          {body}
+        </View>
+      </AdaptiveModalSheet>
+      {directoryBrowser.browser}
+    </>
   );
 }
 

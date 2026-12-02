@@ -6,10 +6,12 @@ import { FolderOpen } from "lucide-react-native";
 
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
+import { HostDirectoryBrowserSheet } from "@/components/host-directory-browser-sheet";
 import { getIsElectronRuntime } from "@/constants/layout";
 import { pickDirectory } from "@/desktop/pick-directory";
 import { useHostDirectorySearch } from "@/hooks/use-host-directory-search";
 import { useIsLocalDaemon } from "@/hooks/use-is-local-daemon";
+import { useHosts } from "@/runtime/host-runtime";
 import { shortenPath } from "@/utils/shorten-path";
 import { FieldTrigger, type FieldTriggerVariant } from "./field-trigger";
 import { folderIcon } from "./icons";
@@ -44,8 +46,11 @@ export function AdditionalDirectoriesControl({
   const [query, setQuery] = useState("");
   const [selectionError, setSelectionError] = useState<string | null>(null);
   const [isBrowsing, setIsBrowsing] = useState(false);
+  const [browseOpen, setBrowseOpen] = useState(false);
+  const hosts = useHosts();
   const isLocalDaemon = useIsLocalDaemon(serverId);
-  const canBrowse = getIsElectronRuntime() && isLocalDaemon;
+  const hostLabel = hosts.find((host) => host.serverId === serverId)?.label ?? serverId;
+  const canBrowse = Boolean(serverId);
   const search = useHostDirectorySearch({
     hostId: serverId,
     query,
@@ -117,6 +122,12 @@ export function AdditionalDirectoriesControl({
 
   const handleBrowse = useCallback(() => {
     if (!canBrowse || isBrowsing) return;
+    setOpen(false);
+    setQuery("");
+    if (!getIsElectronRuntime() || !isLocalDaemon) {
+      setBrowseOpen(true);
+      return;
+    }
     setIsBrowsing(true);
     void (async () => {
       try {
@@ -130,7 +141,16 @@ export function AdditionalDirectoriesControl({
         setIsBrowsing(false);
       }
     })();
-  }, [addDirectory, canBrowse, isBrowsing, t]);
+  }, [addDirectory, canBrowse, isBrowsing, isLocalDaemon, t]);
+
+  const handleBrowseSelect = useCallback(
+    (selected: string) => {
+      setBrowseOpen(false);
+      addDirectory(selected);
+    },
+    [addDirectory],
+  );
+  const closeBrowser = useCallback(() => setBrowseOpen(false), []);
 
   const value = useMemo(() => {
     if (directories.length === 0) return t("newWorkspace.additionalDirectories.none");
@@ -218,6 +238,17 @@ export function AdditionalDirectoriesControl({
         toolbar={toolbar}
         footer={footer}
       />
+      {browseOpen ? (
+        <HostDirectoryBrowserSheet
+          hostId={serverId}
+          hostLabel={hostLabel}
+          initialPath={primaryDirectory ?? "~"}
+          title={t("newWorkspace.additionalDirectories.label")}
+          selectLabel={t("newWorkspace.additionalDirectories.browseSelect")}
+          onClose={closeBrowser}
+          onSelect={handleBrowseSelect}
+        />
+      ) : null}
     </>
   );
 }

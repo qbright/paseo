@@ -3,7 +3,10 @@ import {
   parseGitHubRemoteUrl,
   parseGitRemoteLocation,
 } from "@getpaseo/protocol/git-remote";
+import { joinDirectoryPath, parentDirectory } from "@/utils/directory-path";
 import type { GithubRepositoryChoice } from "./model";
+
+export { directoryRoot, joinDirectoryPath, parentDirectory } from "@/utils/directory-path";
 
 export function pathBaseName(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, "");
@@ -44,23 +47,6 @@ export function buildManualGithubRepositoryChoices(query: string): GithubReposit
     description: `Clone owner/repo via ${cloneProtocol.toUpperCase()}`,
     updatedAt: null,
   }));
-}
-
-/** The folder that holds `path`. A root keeps its separator: `C:\repo` gives `C:\`, not `C:`. */
-export function parentDirectory(path: string): string | null {
-  const trimmed = path.replace(/[\\/]+$/, "");
-  // A share root (\\server\share) has no parent folder; `\\server` alone is not a directory.
-  if (/^[\\/]{2}[^\\/]+[\\/][^\\/]+$/u.test(trimmed)) return null;
-  const index = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
-  if (index < 0) return null;
-  const parent = trimmed.slice(0, index);
-  const isRoot = parent === "" || /^[A-Za-z]:$/u.test(parent);
-  return isRoot ? trimmed.slice(0, index + 1) : parent;
-}
-
-export function joinDirectoryPath(parent: string, name: string): string {
-  const separator = parent.includes("\\") && !parent.includes("/") ? "\\" : "/";
-  return `${parent.replace(/[\\/]+$/, "")}${separator}${name}`;
 }
 
 export function buildSuggestedParentDirectories(projectPaths: string[]): string[] {

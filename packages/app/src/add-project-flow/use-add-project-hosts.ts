@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { getIsElectronRuntime } from "@/constants/layout";
 import { useLocalDaemonServerId } from "@/hooks/use-is-local-daemon";
 import { useHosts, useHostRuntimeConnectionStatuses } from "@/runtime/host-runtime";
 import { useHostFeatureMap } from "@/runtime/host-features";
@@ -32,7 +31,7 @@ export function useAddProjectHosts(): AddProjectHost[] {
         label: host.label,
         online: connectionStatuses.get(host.serverId) === "online",
         canAddProject,
-        canBrowse: canAddProject && getIsElectronRuntime() && localServerId === host.serverId,
+        canBrowse: canAddProject,
         canCloneGithubRepositories: githubCloneByHost.get(host.serverId) === true,
         canSearchGithubRepositories: githubSearchByHost.get(host.serverId) === true,
         canCreateDirectory: createDirectoryByHost.get(host.serverId) === true,
