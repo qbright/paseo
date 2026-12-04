@@ -3799,6 +3799,10 @@ function buildCodexCustomProviderConfig(
     model_provider: providerKey,
     model_providers: {
       [providerKey]: providerConfig,
+      // Codex resolves existing threads using the provider key saved on the thread.
+      ...(!CODEX_BUILTIN_MODEL_PROVIDER_IDS.has(customProvider.id)
+        ? { [customProvider.id]: providerConfig }
+        : {}),
     },
   };
 }
@@ -4628,11 +4632,6 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (runtimeWorkspaceRoots) {
       params.runtimeWorkspaceRoots = runtimeWorkspaceRoots;
     }
-    if (this.deps.customCodexConfig) {
-      // Resume otherwise prefers the provider stored on the thread, including
-      // the unnamespaced key emitted by earlier Paseo versions.
-      params.modelProvider = this.deps.customCodexConfig.model_provider;
-    }
     const developerInstructions = this.threadDeveloperInstructions();
     if (developerInstructions) {
       params.developerInstructions = developerInstructions;
@@ -4645,6 +4644,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       const loaded = toObjectRecord(await this.client.request("thread/loaded/list", {}));
       const ids = Array.isArray(loaded?.data) ? loaded.data : [];
       if (!ids.includes(this.currentThreadId)) {
+        await this.applyCustomProviderToResume(this.currentThreadId, params, codexConfig);
         const response = await this.client.request("thread/resume", params);
         this.rememberResolvedSandboxPolicy(response);
         this.rememberRestoredCollaborationMode(response);
@@ -4674,6 +4674,31 @@ export class CodexAppServerAgentSession implements AgentSession {
       this.client.request.bind(this.client),
       this.supportsInstructionSnapshots,
     );
+  }
+
+  private async applyCustomProviderToResume(
+    threadId: string,
+    params: Record<string, unknown>,
+    codexConfig: Record<string, unknown> | null,
+  ): Promise<void> {
+    const customConfig = this.deps.customCodexConfig;
+    if (!customConfig || !codexConfig || !this.client) return;
+    const metadata = toObjectRecord(
+      await this.client.request("thread/read", {
+        threadId,
+        includeTurns: false,
+      }),
+    );
+    const savedProvider = toObjectRecord(metadata?.thread)?.modelProvider;
+    // Use the thread's provider when it belongs to this custom provider.
+    // Keep the explicit selection for other threads so Codex can reject a mismatch.
+    const provider =
+      typeof savedProvider === "string" &&
+      Object.hasOwn(customConfig.model_providers, savedProvider)
+        ? savedProvider
+        : customConfig.model_provider;
+    params.modelProvider = provider;
+    codexConfig.model_provider = provider;
   }
 
   private rememberRestoredCollaborationMode(response: unknown): void {
@@ -5723,8 +5748,8 @@ export class CodexAppServerAgentSession implements AgentSession {
     // A history session released its app-server once it read the thread, so nothing runs.
     if (this.connectionState === "history-ready") return true;
     if (
-      !this.client ||
-      this.client.hasPendingRequests() ||
+      this.connectionPromise ||
+      this.client?.hasPendingRequests() ||
       !this.currentThreadId ||
       this.activeForegroundTurnId ||
       this.currentTurnId ||
@@ -5734,6 +5759,9 @@ export class CodexAppServerAgentSession implements AgentSession {
       this.pendingSubAgentNotificationsByThreadId.size
     )
       return false;
+    // A disposed transport cannot answer inventory requests. The normal close path
+    // still owns process cleanup.
+    if (!this.client || this.client.isDisposed()) return true;
     // Older app servers reject this request. A failed or malformed probe must retain
     // the process: command completion alone does not mean its terminal has exited.
     const loaded = z
@@ -8599,13 +8627,9 @@ export class CodexAppServerAgentClient implements AgentClient {
       // unless told otherwise, lists only the provider its own config selects.
       // Include legacy custom ids, but keep Codex built-in sessions separate.
       const customProviderConfig = this.customProviderConfig();
-      let modelProviders: string[] | undefined;
-      if (customProviderConfig && this.deps.customProvider) {
-        modelProviders = [customProviderConfig.model_provider];
-        if (!CODEX_BUILTIN_MODEL_PROVIDER_IDS.has(this.deps.customProvider.id)) {
-          modelProviders.push(this.deps.customProvider.id);
-        }
-      }
+      const modelProviders = customProviderConfig
+        ? Object.keys(customProviderConfig.model_providers)
+        : undefined;
       const allThreads = await readCodexThreadWindow(client, this.logger, {
         limit: listLimit,
         cwd: options?.cwd,

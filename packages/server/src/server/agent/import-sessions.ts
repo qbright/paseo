@@ -48,6 +48,7 @@ export interface NormalizedImportAgentRequest {
   cwd?: string;
   additionalDirectories: string[];
   workspaceId?: string;
+  newWorkspace?: boolean;
   labels?: Record<string, string>;
   requestId: string;
 }
@@ -107,12 +108,16 @@ export function normalizeImportAgentRequest(
   if (!provider || !providerHandleId) {
     return { error: "Import requires providerId and providerHandleId" };
   }
+  if (msg.workspaceId && msg.newWorkspace) {
+    return { error: "Import targets either workspaceId or a new workspace, not both" };
+  }
   return {
     provider: provider as AgentProvider,
     providerHandleId,
     additionalDirectories: msg.additionalDirectories ?? [],
     ...(msg.cwd !== undefined ? { cwd: msg.cwd } : {}),
     ...(msg.workspaceId !== undefined ? { workspaceId: msg.workspaceId } : {}),
+    ...(msg.newWorkspace !== undefined ? { newWorkspace: msg.newWorkspace } : {}),
     ...(msg.labels !== undefined ? { labels: msg.labels } : {}),
     requestId: msg.requestId,
   };
@@ -198,8 +203,9 @@ export async function importProviderSession(
         cwd,
         additionalDirectories: input.request.additionalDirectories,
         requestedWorkspaceId: input.request.workspaceId,
+        newWorkspace: input.request.newWorkspace,
       },
-      (workspace) => importProviderSessionNow(input, cwd, workspace),
+      (workspace) => importProviderSessionNow(input, cwd, workspace.workspaceId),
     );
     return { ...placement.value, createdWorkspace: placement.createdWorkspace };
   });

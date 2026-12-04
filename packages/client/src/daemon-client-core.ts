@@ -262,6 +262,8 @@ interface ImportAgentInputBase {
   cwd?: string;
   additionalDirectories?: string[];
   workspaceId?: string;
+  /** Import into a fresh workspace for `cwd` instead of the workspace already open there. */
+  newWorkspace?: boolean;
   labels?: Record<string, string>;
 }
 
@@ -4164,6 +4166,7 @@ export class DaemonClientCore {
         ? { additionalDirectories: input.additionalDirectories }
         : {}),
       ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}),
+      ...(input.newWorkspace ? { newWorkspace: true } : {}),
       ...(input.labels && Object.keys(input.labels).length > 0 ? { labels: input.labels } : {}),
     });
 
