@@ -201,6 +201,10 @@ nuc5 runs the seven `@getpaseo/*` packages built from this checkout. Do not inst
 `@getpaseo/cli@latest` package or mix public and local packages. Restarting the daemon only
 restarts the process; it does not replace installed package files.
 
+The repository source baseline is `main`, which currently carries official `v0.19.2` plus the local
+custom changes. The version table below records the last release actually installed on nuc5; update
+it only after all package, daemon, MCP and installed-code checks pass.
+
 Merge official Paseo updates and every completed local customization into `main`. Feature branches
 are temporary integration workspaces and must be merged into `main` after validation. Build and
 deploy nuc5 only from a clean `main` checkout whose HEAD contains both the intended upstream code
@@ -222,6 +226,7 @@ Update nuc5 from the intended source commit:
 # On a clean main checkout, merge or rebase to the intended official source and verify that the
 # custom changes are still present.
 git fetch upstream --tags
+test "$(git branch --show-current)" = main
 git status --short
 
 # Validate, then build every package consumed by the daemon and CLI.
