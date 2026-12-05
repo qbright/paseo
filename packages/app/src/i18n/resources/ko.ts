@@ -3629,6 +3629,9 @@ export const ko: TranslationResources = {
         title: "프로젝트 편집",
         name: "이름",
         nameLabel: "프로젝트 이름",
+        additionalDirectories: "기본 추가 폴더",
+        additionalDirectoriesHint:
+          "새 작업 공간은 이 폴더를 상속합니다. 각 작업 공간에서 변경할 수 있습니다.",
         icon: "아이콘",
         chooseImage: "이미지 선택",
         useAutomatic: "자동 사용",

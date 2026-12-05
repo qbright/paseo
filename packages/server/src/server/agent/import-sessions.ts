@@ -205,7 +205,7 @@ export async function importProviderSession(
         requestedWorkspaceId: input.request.workspaceId,
         newWorkspace: input.request.newWorkspace,
       },
-      (workspace) => importProviderSessionNow(input, cwd, workspace.workspaceId),
+      (workspace) => importProviderSessionNow(input, cwd, workspace),
     );
     return { ...placement.value, createdWorkspace: placement.createdWorkspace };
   });

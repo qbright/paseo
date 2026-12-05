@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ProviderSnapshotEntry } from "@getpaseo/protocol/agent-types";
 import {
+  resolveWorkspaceAdditionalDirectories,
   supportsAdditionalWorkspaceDirectories,
   workspaceCreationAdditionalDirectories,
 } from "./additional-directories";
@@ -48,5 +49,21 @@ describe("additional workspace directories", () => {
         providerSupportsAdditionalDirectories: true,
       }),
     ).toEqual([]);
+  });
+
+  it("uses project defaults until the user makes a workspace override", () => {
+    const projectDefaults = ["/workspace/shared", "/workspace/docs"];
+    expect(
+      resolveWorkspaceAdditionalDirectories({ projectDefaults, manualOverride: null }),
+    ).toEqual(projectDefaults);
+    expect(resolveWorkspaceAdditionalDirectories({ projectDefaults, manualOverride: [] })).toEqual(
+      [],
+    );
+    expect(
+      resolveWorkspaceAdditionalDirectories({
+        projectDefaults,
+        manualOverride: ["/workspace/override"],
+      }),
+    ).toEqual(["/workspace/override"]);
   });
 });

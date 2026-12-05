@@ -10,16 +10,18 @@ export type ProjectIconIntent = ProjectIconSource | { type: "url"; url: string }
 export interface ProjectEditSubmission {
   rename: { customName: string | null } | null;
   icon: ProjectIconIntent | null;
+  additionalDirectories: string[] | null;
 }
 
 export interface ProjectEditFormError {
   /** Which field the failure belongs under. */
-  scope: "name" | "icon";
+  scope: "name" | "icon" | "additionalDirectories";
   message: string;
 }
 
 export interface ProjectEditFormState {
   name: string;
+  additionalDirectories: string[];
   /** The image the icon tile renders, null for the derived letter fallback. */
   previewDataUri: string | null;
   pickedFileName: string | null;
@@ -36,6 +38,7 @@ export interface ProjectEditFormModel {
   getState: () => ProjectEditFormState;
   subscribe: (listener: () => void) => () => void;
   setName: (name: string) => void;
+  setAdditionalDirectories: (directories: string[]) => void;
   setImageUrl: (url: string) => void;
   setPickedImage: (image: { fileName: string; mimeType: string; data: string }) => void;
   useAutomaticIcon: () => void;
@@ -43,6 +46,8 @@ export interface ProjectEditFormModel {
 }
 
 export interface ProjectEditFormSnapshot {
+  /** The project's primary root, used to prevent duplicates in additional paths. */
+  projectRootPath: string;
   /** The name on screen today, custom or derived. Seeds the input's placeholder. */
   projectName: string;
   /** The override in effect, null while the project uses its derived name. */
@@ -50,6 +55,8 @@ export interface ProjectEditFormSnapshot {
   hasCustomIcon: boolean;
   /** The icon the project renders today, custom or derived. */
   currentIconDataUri: string | null;
+  /** Host-local directory paths inherited by new workspaces in this project. */
+  additionalDirectories?: string[];
 }
 
 type IconChoice = "unchanged" | "automatic" | "upload" | "url";
@@ -62,6 +69,7 @@ interface PickedImage {
 
 export function openProjectEditForm(snapshot: ProjectEditFormSnapshot): ProjectEditFormModel {
   let name = snapshot.projectCustomName ?? "";
+  let additionalDirectories = snapshot.additionalDirectories ?? [];
   let urlText = "";
   let picked: PickedImage | null = null;
   let iconChoice: IconChoice = "unchanged";
@@ -89,6 +97,12 @@ export function openProjectEditForm(snapshot: ProjectEditFormSnapshot): ProjectE
     return null;
   }
 
+  function deriveAdditionalDirectories(): string[] | null {
+    return arraysEqual(additionalDirectories, snapshot.additionalDirectories ?? [])
+      ? null
+      : [...additionalDirectories];
+  }
+
   function derivePreview(): string | null {
     // Dropping a custom icon leaves the daemon to re-derive one, so the tile
     // falls back to the letter rather than claiming to know the result.
@@ -100,16 +114,21 @@ export function openProjectEditForm(snapshot: ProjectEditFormSnapshot): ProjectE
   }
 
   function deriveState(): ProjectEditFormState {
-    const submission = { rename: deriveRename(), icon: deriveIcon() };
+    const submission = {
+      rename: deriveRename(),
+      icon: deriveIcon(),
+      additionalDirectories: deriveAdditionalDirectories(),
+    };
     const willBeCustom = submission.icon
       ? submission.icon.type !== "automatic"
       : snapshot.hasCustomIcon;
     return {
       name,
+      additionalDirectories,
       previewDataUri: derivePreview(),
       pickedFileName: iconChoice === "upload" ? (picked?.fileName ?? null) : null,
       canUseAutomatic: willBeCustom,
-      canSubmit: Boolean(submission.rename || submission.icon),
+      canSubmit: Boolean(submission.rename || submission.icon || submission.additionalDirectories),
       error,
       urlResetKey,
       submission,
@@ -131,6 +150,11 @@ export function openProjectEditForm(snapshot: ProjectEditFormSnapshot): ProjectE
     },
     setName: (nextName) => {
       name = nextName;
+      error = null;
+      publish();
+    },
+    setAdditionalDirectories: (nextDirectories) => {
+      additionalDirectories = [...nextDirectories];
       error = null;
       publish();
     },
@@ -164,4 +188,8 @@ export function openProjectEditForm(snapshot: ProjectEditFormSnapshot): ProjectE
       publish();
     },
   };
+}
+
+function arraysEqual(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
 }

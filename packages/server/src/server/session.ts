@@ -3515,6 +3515,9 @@ export class Session {
   }
 
   private dispatchAgentLifecycleMessage(msg: SessionInboundMessage): Promise<void> | undefined {
+    const projectMessage = this.dispatchProjectLifecycleMessage(msg);
+    if (projectMessage) return projectMessage;
+
     switch (msg.type) {
       case "fetch_agents_request":
         return this.handleFetchAgents(msg);
@@ -3532,10 +3535,6 @@ export class Session {
         return this.handleCloseItemsRequest(msg);
       case "update_agent_request":
         return this.handleUpdateAgentRequest(msg.agentId, msg.name, msg.labels, msg.requestId);
-      case "project.rename.request":
-        return this.handleProjectRenameRequest(msg.projectId, msg.customName, msg.requestId);
-      case "project.icon.set.request":
-        return this.handleProjectIconSetRequest(msg);
       case "send_agent_message_request":
         return this.handleSendAgentMessageRequest(msg);
       case "wait_for_finish_request":
@@ -3554,6 +3553,19 @@ export class Session {
         return this.handleAgentPermissionResponse(msg.agentId, msg.requestId, msg.response);
       case "clear_agent_attention":
         return this.handleClearAgentAttention(msg.agentId, msg.requestId);
+      default:
+        return undefined;
+    }
+  }
+
+  private dispatchProjectLifecycleMessage(msg: SessionInboundMessage): Promise<void> | undefined {
+    switch (msg.type) {
+      case "project.rename.request":
+        return this.handleProjectRenameRequest(msg.projectId, msg.customName, msg.requestId);
+      case "project.icon.set.request":
+        return this.handleProjectIconSetRequest(msg);
+      case "project.additional_directories.set.request":
+        return this.handleProjectAdditionalDirectoriesSetRequest(msg);
       default:
         return undefined;
     }
@@ -4454,6 +4466,76 @@ export class Session {
           projectId,
           accepted: false,
           error: getErrorMessageOr(error, "Failed to update project icon"),
+        },
+      });
+    }
+  }
+
+  private async handleProjectAdditionalDirectoriesSetRequest(
+    request: Extract<SessionInboundMessage, { type: "project.additional_directories.set.request" }>,
+  ): Promise<void> {
+    const { projectId, requestId } = request;
+    let existing: PersistedProjectRecord | null = null;
+    try {
+      existing = await this.projectRegistry.get(projectId);
+      if (!existing) {
+        this.emit({
+          type: "project.additional_directories.set.response",
+          payload: {
+            requestId,
+            projectId,
+            accepted: false,
+            additionalDirectories: [],
+            error: "Project not found",
+          },
+        });
+        return;
+      }
+
+      const additionalDirectories = await normalizeAdditionalWorkspaceDirectories({
+        directories: request.additionalDirectories,
+        primaryDirectory: existing.rootPath,
+      });
+      const updated = {
+        ...existing,
+        additionalDirectories,
+        updatedAt: new Date().toISOString(),
+      };
+      await this.projectRegistry.upsert(updated);
+
+      this.emit({
+        type: "project.additional_directories.set.response",
+        payload: {
+          requestId,
+          projectId,
+          accepted: true,
+          additionalDirectories,
+          error: null,
+        },
+      });
+      await this.emitProjectUpdate({ kind: "upsert", project: updated });
+    } catch (error) {
+      this.sessionLogger.error(
+        { err: error, projectId, requestId },
+        "session: project.additional_directories.set.request error",
+      );
+      this.emit({
+        type: "activity_log",
+        payload: {
+          id: uuidv4(),
+          timestamp: new Date(),
+          type: "error",
+          content: `Failed to set project additional directories: ${getErrorMessage(error)}`,
+        },
+      });
+      this.emit({
+        type: "project.additional_directories.set.response",
+        payload: {
+          requestId,
+          projectId,
+          accepted: false,
+          additionalDirectories: existing?.additionalDirectories ?? [],
+          error: getErrorMessageOr(error, "Failed to set project additional directories"),
         },
       });
     }
@@ -7052,6 +7134,9 @@ export class Session {
       projectIconRevision: icon.revision,
       projectRootPath: project.rootPath,
       projectKind: project.kind,
+      ...(project.additionalDirectories.length > 0
+        ? { additionalDirectories: project.additionalDirectories }
+        : {}),
     };
   }
 
@@ -8155,8 +8240,9 @@ export class Session {
     }
 
     const cwd = expandTilde(request.source.path);
-    const additionalDirectories = await normalizeAdditionalWorkspaceDirectories({
-      directories: request.additionalDirectories ?? [],
+    const additionalDirectories = await this.resolveAdditionalDirectoriesForWorkspaceCreate({
+      projectId: request.source.projectId,
+      directories: request.additionalDirectories,
       primaryDirectory: cwd,
     });
     const explicitTitle = request.title?.trim() || null;
@@ -8229,8 +8315,9 @@ export class Session {
     }
 
     const sourceCwd = await resolveWorktreeSourceCwd(source, this.projectRegistry);
-    const additionalDirectories = await normalizeAdditionalWorkspaceDirectories({
-      directories: request.additionalDirectories ?? [],
+    const additionalDirectories = await this.resolveAdditionalDirectoriesForWorkspaceCreate({
+      projectId: source.projectId,
+      directories: request.additionalDirectories,
     });
 
     const result = await this.createPaseoWorktreeWorkflow(
@@ -8261,6 +8348,22 @@ export class Session {
       request.firstAgentContext ? "running" : undefined,
     );
     return descriptor;
+  }
+
+  private async resolveAdditionalDirectoriesForWorkspaceCreate(input: {
+    projectId?: string;
+    directories?: readonly string[];
+    primaryDirectory?: string;
+  }): Promise<string[]> {
+    // An explicit array, including [], is the workspace's final choice. Only an
+    // omitted field inherits the project defaults.
+    const inherited = input.projectId
+      ? (await this.projectRegistry.get(input.projectId))?.additionalDirectories
+      : undefined;
+    return normalizeAdditionalWorkspaceDirectories({
+      directories: input.directories ?? inherited ?? [],
+      primaryDirectory: input.primaryDirectory,
+    });
   }
 
   private async handleOpenProjectRequest(

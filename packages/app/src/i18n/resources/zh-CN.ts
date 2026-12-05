@@ -3587,6 +3587,9 @@ export const zhCN: TranslationResources = {
         title: "编辑 Project",
         name: "名称",
         nameLabel: "Project 名称",
+        additionalDirectories: "默认附加目录",
+        additionalDirectoriesHint:
+          "新建 workspace 时默认继承这些目录，也可以在单个 workspace 中临时增删。",
         icon: "图标",
         chooseImage: "选择图片",
         useAutomatic: "使用自动",

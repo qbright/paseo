@@ -3693,6 +3693,9 @@ export const fr: TranslationResources = {
         title: "Modifier le projet",
         name: "Nom",
         nameLabel: "Nom du projet",
+        additionalDirectories: "Dossiers supplémentaires par défaut",
+        additionalDirectoriesHint:
+          "Les nouveaux espaces de travail héritent de ces dossiers. Vous pouvez les modifier pour chaque espace.",
         icon: "Icône",
         chooseImage: "Choisir une image",
         useAutomatic: "Icône automatique",

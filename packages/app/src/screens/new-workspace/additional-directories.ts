@@ -20,3 +20,10 @@ export function workspaceCreationAdditionalDirectories(input: {
   if (input.isTerminalLaunch || !input.providerSupportsAdditionalDirectories) return [];
   return [...input.directories];
 }
+
+export function resolveWorkspaceAdditionalDirectories(input: {
+  projectDefaults: readonly string[];
+  manualOverride: readonly string[] | null;
+}): string[] {
+  return [...(input.manualOverride ?? input.projectDefaults)];
+}

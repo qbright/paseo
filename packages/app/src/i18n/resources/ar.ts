@@ -3647,6 +3647,9 @@ export const ar: TranslationResources = {
         title: "تعديل المشروع",
         name: "الاسم",
         nameLabel: "اسم المشروع",
+        additionalDirectories: "المجلدات الإضافية الافتراضية",
+        additionalDirectoriesHint:
+          "ترث مساحات العمل الجديدة هذه المجلدات، ويمكنك تغييرها في مساحة عمل واحدة.",
         icon: "الأيقونة",
         chooseImage: "اختيار صورة",
         useAutomatic: "استخدام التلقائي",

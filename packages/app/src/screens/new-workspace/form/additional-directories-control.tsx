@@ -24,6 +24,10 @@ interface AdditionalDirectoriesControlProps {
   onChange: (directories: string[]) => void;
   disabled: boolean;
   restoreFocusRef?: RefObject<unknown>;
+  label?: string;
+  tooltip?: string;
+  testID?: string;
+  showLabel?: boolean;
 }
 
 function comparablePath(path: string): string {
@@ -39,6 +43,10 @@ export function AdditionalDirectoriesControl({
   onChange,
   disabled,
   restoreFocusRef,
+  label,
+  tooltip,
+  testID,
+  showLabel = true,
 }: AdditionalDirectoriesControlProps) {
   const { t } = useTranslation();
   const anchorRef = useRef<ViewType>(null);
@@ -50,6 +58,7 @@ export function AdditionalDirectoriesControl({
   const hosts = useHosts();
   const isLocalDaemon = useIsLocalDaemon(serverId);
   const hostLabel = hosts.find((host) => host.serverId === serverId)?.label ?? serverId;
+  const fieldLabel = label ?? t("newWorkspace.additionalDirectories.label");
   const canBrowse = Boolean(serverId);
   const search = useHostDirectorySearch({
     hostId: serverId,
@@ -204,14 +213,14 @@ export function AdditionalDirectoriesControl({
       <FieldTrigger
         ref={anchorRef}
         variant={variant}
-        label={t("newWorkspace.additionalDirectories.label")}
-        accessibilityLabel={t("newWorkspace.additionalDirectories.label")}
-        tooltip={t("newWorkspace.additionalDirectories.tooltip")}
+        label={showLabel ? fieldLabel : ""}
+        accessibilityLabel={fieldLabel}
+        tooltip={tooltip ?? t("newWorkspace.additionalDirectories.tooltip")}
         icon={folderIcon}
         value={value}
         onPress={handleOpen}
         disabled={disabled}
-        testID="new-workspace-additional-directories-trigger"
+        testID={testID ?? "new-workspace-additional-directories-trigger"}
       />
       <Combobox
         options={options}
@@ -222,7 +231,7 @@ export function AdditionalDirectoriesControl({
         remoteSearchPending={search.pending}
         onSearchQueryChange={setQuery}
         searchPlaceholder={t("newWorkspace.additionalDirectories.searchPlaceholder")}
-        title={t("newWorkspace.additionalDirectories.label")}
+        title={fieldLabel}
         open={open}
         onOpenChange={handleOpenChange}
         anchorRef={anchorRef}
@@ -243,7 +252,7 @@ export function AdditionalDirectoriesControl({
           hostId={serverId}
           hostLabel={hostLabel}
           initialPath={primaryDirectory ?? "~"}
-          title={t("newWorkspace.additionalDirectories.label")}
+          title={fieldLabel}
           selectLabel={t("newWorkspace.additionalDirectories.browseSelect")}
           onClose={closeBrowser}
           onSelect={handleBrowseSelect}

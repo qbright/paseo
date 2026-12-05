@@ -3646,6 +3646,9 @@ export const ja: TranslationResources = {
         title: "プロジェクトを編集",
         name: "名前",
         nameLabel: "プロジェクト名",
+        additionalDirectories: "デフォルトの追加フォルダー",
+        additionalDirectoriesHint:
+          "新しいワークスペースはこれらのフォルダーを継承します。ワークスペースごとに変更できます。",
         icon: "アイコン",
         chooseImage: "画像を選択",
         useAutomatic: "自動を使う",

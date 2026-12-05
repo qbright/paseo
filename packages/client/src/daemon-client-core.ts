@@ -3963,6 +3963,28 @@ export class DaemonClientCore {
     if (!payload.accepted) throw new Error(payload.error ?? "setProjectIcon rejected");
   }
 
+  async setProjectAdditionalDirectories(
+    projectId: string,
+    additionalDirectories: string[],
+    requestId?: string,
+  ): Promise<string[]> {
+    const payload =
+      await this.sendNamespacedCorrelatedSessionRequest<"project.additional_directories.set.response">(
+        {
+          requestId,
+          message: {
+            type: "project.additional_directories.set.request",
+            projectId,
+            additionalDirectories,
+          },
+        },
+      );
+    if (!payload.accepted) {
+      throw new Error(payload.error ?? "setProjectAdditionalDirectories rejected");
+    }
+    return payload.additionalDirectories;
+  }
+
   async removeProject(
     projectId: string,
     requestId?: string,

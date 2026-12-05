@@ -71,9 +71,11 @@ export function FieldTriggerContent({
   return (
     <>
       <View style={styles.fieldBody}>
-        <Text style={styles.fieldLabel} numberOfLines={1}>
-          {label}
-        </Text>
+        {label ? (
+          <Text style={styles.fieldLabel} numberOfLines={1}>
+            {label}
+          </Text>
+        ) : null}
         <View style={styles.fieldValueLine}>{valueLine}</View>
       </View>
       {chevron}

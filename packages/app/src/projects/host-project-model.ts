@@ -44,6 +44,7 @@ export function hostProjectFromRoute(route: HostProjectRouteContext): HostProjec
         projectId,
         iconWorkingDir,
         worktreeSupport: "unknown",
+        additionalDirectories: [],
       },
     ],
     workspaceKeys: [],
@@ -83,6 +84,7 @@ export function hostProjectFromWorkspace(input: {
         iconWorkingDir,
         worktreeSupport: canCreate ? "supported" : "unsupported",
         customIconRevision: input.workspace.projectCustomIconRevision,
+        additionalDirectories: [],
       },
     ],
     workspaceKeys: [`${input.serverId}:${input.workspace.id}`],
@@ -119,6 +121,13 @@ export function getHostProjectSourceDirectory(
 
 export function getHostProjectId(project: HostProjectListItem, serverId: string): string | null {
   return getHostProjectPlacement(project, serverId)?.projectId ?? null;
+}
+
+export function getHostProjectAdditionalDirectories(
+  project: HostProjectListItem,
+  serverId: string,
+): string[] {
+  return getHostProjectPlacement(project, serverId)?.additionalDirectories ?? [];
 }
 
 export function canCreateWorkspaceForHostProject(input: {

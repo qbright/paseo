@@ -350,7 +350,7 @@ const StoredWorkspaceSchema = z.strictObject({
   projectCustomIconRevision: z.string().nullable(),
   projectRootPath: z.string(),
   workspaceDirectory: z.string(),
-  additionalDirectories: z.array(z.string()),
+  additionalDirectories: z.array(z.string()).optional(),
   worktreeSlug: z.string().optional(),
   projectKind: z.enum(["git", "non_git", "directory"]),
   workspaceKind: z.enum(["directory", "local_checkout", "checkout", "worktree"]),
@@ -386,6 +386,7 @@ const StoredProjectSchema = z.strictObject({
   projectIconRevision: z.string().optional(),
   projectRootPath: z.string(),
   projectKind: z.enum(["git", "non_git", "directory"]),
+  additionalDirectories: z.array(z.string()),
 });
 
 const StoredTimelineSchema = z.strictObject({
@@ -898,6 +899,7 @@ function serializeProject(project: ProjectDescriptor): StoredProject {
     projectIconRevision: project.projectIconRevision,
     projectRootPath: project.projectRootPath,
     projectKind: project.projectKind,
+    additionalDirectories: project.additionalDirectories ?? [],
   };
 }
 

@@ -45,6 +45,9 @@ const PersistedProjectRecordSchema = z.object({
     .nullable()
     .optional()
     .transform((value) => value ?? null),
+  // Additional roots inherited by new workspaces in this project. Older
+  // project records load with no extras.
+  additionalDirectories: z.array(z.string()).optional().default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
   archivedAt: z.string().nullable(),
@@ -914,6 +917,7 @@ export function createPersistedProjectRecord(input: {
   customName?: string | null;
   projectKey?: string | null;
   customIconRevision?: string | null;
+  additionalDirectories?: string[];
   createdAt: string;
   updatedAt: string;
   archivedAt?: string | null;
@@ -923,6 +927,7 @@ export function createPersistedProjectRecord(input: {
     customName: input.customName ?? null,
     projectKey: input.projectKey ?? null,
     customIconRevision: input.customIconRevision ?? null,
+    additionalDirectories: input.additionalDirectories ?? [],
     archivedAt: input.archivedAt ?? null,
   });
 }

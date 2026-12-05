@@ -3683,6 +3683,9 @@ export const es: TranslationResources = {
         title: "Editar proyecto",
         name: "Nombre",
         nameLabel: "Nombre del proyecto",
+        additionalDirectories: "Carpetas adicionales predeterminadas",
+        additionalDirectoriesHint:
+          "Los nuevos espacios de trabajo heredan estas carpetas. Puedes cambiarlas en cada espacio.",
         icon: "Icono",
         chooseImage: "Elegir imagen",
         useAutomatic: "Usar automático",

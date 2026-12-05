@@ -81,6 +81,37 @@ describe("project icon revision compatibility", () => {
       }),
     ).toEqual({ ...project, projectIconRevision: "automatic:none:v1" });
   });
+
+  test("parses project additional directory RPCs and descriptors", () => {
+    expect(
+      SessionInboundMessageSchema.parse({
+        type: "project.additional_directories.set.request",
+        projectId: "project-1",
+        additionalDirectories: ["/repo/shared"],
+        requestId: "request-1",
+      }),
+    ).toMatchObject({ additionalDirectories: ["/repo/shared"] });
+
+    expect(
+      SessionOutboundMessageSchema.parse({
+        type: "project.additional_directories.set.response",
+        payload: {
+          requestId: "request-1",
+          projectId: "project-1",
+          accepted: true,
+          additionalDirectories: ["/repo/shared"],
+          error: null,
+        },
+      }),
+    ).toMatchObject({ payload: { additionalDirectories: ["/repo/shared"] } });
+
+    expect(
+      WorkspaceProjectDescriptorPayloadSchema.parse({
+        ...project,
+        additionalDirectories: ["/repo/shared"],
+      }),
+    ).toMatchObject({ additionalDirectories: ["/repo/shared"] });
+  });
 });
 
 describe("workspace descriptor message compatibility", () => {

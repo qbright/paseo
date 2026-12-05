@@ -8350,6 +8350,60 @@ test("project.rename.request stores customName and emits an updated workspace de
   });
 });
 
+test("project.additional_directories.set.request persists canonical defaults and emits a project update", async () => {
+  const emitted: SessionOutboundMessage[] = [];
+  const tempDir = realpathSync(mkdtempSync(path.join(tmpdir(), "session-project-roots-test-")));
+  const root = path.join(tempDir, "project");
+  const shared = path.join(tempDir, "shared");
+  mkdirSync(root);
+  mkdirSync(shared);
+  const session = asTestSession(
+    createSessionForWorkspaceTests({ onMessage: (message) => emitted.push(message) }),
+  );
+  session.updateClientCapabilities({ [CLIENT_CAPS.projectUpdates]: true });
+  const project = createPersistedProjectRecord({
+    projectId: "prj_default_roots",
+    rootPath: root,
+    kind: "git",
+    displayName: "project",
+    createdAt: "2026-03-01T12:00:00.000Z",
+    updatedAt: "2026-03-01T12:00:00.000Z",
+  });
+  let stored = project;
+  session.projectRegistry.get = async (projectId: string) =>
+    projectId === project.projectId ? stored : null;
+  session.projectRegistry.upsert = async (record: unknown) => {
+    stored = record as PersistedProjectRecord;
+  };
+
+  try {
+    await session.handleMessage({
+      type: "project.additional_directories.set.request",
+      projectId: project.projectId,
+      additionalDirectories: [shared, shared],
+      requestId: "req-project-roots",
+    });
+
+    expect(stored.additionalDirectories).toEqual([shared]);
+    expect(findByType(emitted, "project.additional_directories.set.response")?.payload).toEqual({
+      requestId: "req-project-roots",
+      projectId: project.projectId,
+      accepted: true,
+      additionalDirectories: [shared],
+      error: null,
+    });
+    expect(findByType(emitted, "project.update")?.payload).toMatchObject({
+      kind: "upsert",
+      project: {
+        projectId: project.projectId,
+        additionalDirectories: [shared],
+      },
+    });
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("project.rename.request updates a project with no workspaces", async () => {
   const emitted: SessionOutboundMessage[] = [];
   const session = asTestSession(
@@ -9810,6 +9864,58 @@ test("workspace.create.request persists and returns Codex additional directories
       cwd: primary,
       additionalDirectories: [shared],
     });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspace.create.request inherits project additional directories unless explicitly overridden", async () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "paseo-project-roots-")));
+  const primary = path.join(root, "primary");
+  const shared = path.join(root, "shared");
+  const docs = path.join(root, "docs");
+  mkdirSync(primary);
+  mkdirSync(shared);
+  mkdirSync(docs);
+  const emitted: SessionOutboundMessage[] = [];
+  const workspaces = new Map<string, PersistedWorkspaceRecord>();
+  const project = createPersistedProjectRecord({
+    projectId: "prj_inherited_roots",
+    rootPath: primary,
+    kind: "git",
+    displayName: "primary",
+    additionalDirectories: [shared, docs],
+    createdAt: "2026-03-01T00:00:00.000Z",
+    updatedAt: "2026-03-01T00:00:00.000Z",
+  });
+  const session = createSessionForWorkspaceTests({ onMessage: (message) => emitted.push(message) });
+  session.projectRegistry.get = async (projectId: string) =>
+    projectId === project.projectId ? project : null;
+  session.workspaceRegistry.upsert = async (record: unknown) => {
+    const workspace = record as PersistedWorkspaceRecord;
+    workspaces.set(workspace.workspaceId, workspace);
+  };
+  session.workspaceRegistry.get = async (workspaceId: string) =>
+    workspaces.get(workspaceId) ?? null;
+
+  try {
+    await session.handleMessage({
+      type: "workspace.create.request",
+      requestId: "req-inherit-project-roots",
+      source: { kind: "directory", path: primary, projectId: project.projectId },
+    });
+    const inherited = findByType(emitted, "workspace.create.response")?.payload.workspace;
+    expect(inherited?.additionalDirectories).toEqual([shared, docs]);
+
+    emitted.length = 0;
+    await session.handleMessage({
+      type: "workspace.create.request",
+      requestId: "req-override-project-roots",
+      source: { kind: "directory", path: primary, projectId: project.projectId },
+      additionalDirectories: [],
+    });
+    const overridden = findByType(emitted, "workspace.create.response")?.payload.workspace;
+    expect(overridden?.additionalDirectories).toEqual([]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

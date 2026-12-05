@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { openProjectEditForm, type ProjectEditFormSnapshot } from "./edit-form";
 
 const derivedName: ProjectEditFormSnapshot = {
+  projectRootPath: "/work/grumpy-turtle",
   projectName: "grumpy-turtle",
   projectCustomName: null,
   hasCustomIcon: false,
@@ -9,6 +10,7 @@ const derivedName: ProjectEditFormSnapshot = {
 };
 
 const customIcon: ProjectEditFormSnapshot = {
+  projectRootPath: "/work/turtle",
   projectName: "Turtle",
   projectCustomName: "Turtle",
   hasCustomIcon: true,
@@ -21,7 +23,7 @@ describe("project edit form model", () => {
       name: "",
       canSubmit: false,
       canUseAutomatic: false,
-      submission: { rename: null, icon: null },
+      submission: { rename: null, icon: null, additionalDirectories: null },
     });
   });
 
@@ -137,6 +139,22 @@ describe("project edit form model", () => {
     expect(model.getState().submission).toEqual({
       rename: { customName: "Renamed" },
       icon: { type: "upload", data: "aW1hZ2U=" },
+      additionalDirectories: null,
+    });
+  });
+
+  it("submits the complete default directory list when it changes", () => {
+    const model = openProjectEditForm({
+      ...derivedName,
+      additionalDirectories: ["/work/shared"],
+    });
+
+    model.setAdditionalDirectories(["/work/shared", "/work/docs"]);
+
+    expect(model.getState()).toMatchObject({
+      canSubmit: true,
+      additionalDirectories: ["/work/shared", "/work/docs"],
+      submission: { additionalDirectories: ["/work/shared", "/work/docs"] },
     });
   });
 

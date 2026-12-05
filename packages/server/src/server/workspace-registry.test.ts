@@ -116,6 +116,29 @@ describe("workspace registries", () => {
     expect(await projectRegistry.list()).toEqual([]);
   });
 
+  test("persists project additional directories and defaults legacy creation to none", async () => {
+    const plain = createPersistedProjectRecord({
+      projectId: "project-plain",
+      rootPath: "/tmp/project-plain",
+      kind: "git",
+      displayName: "project-plain",
+      createdAt: "2026-03-01T00:00:00.000Z",
+      updatedAt: "2026-03-01T00:00:00.000Z",
+    });
+    expect(plain.additionalDirectories).toEqual([]);
+
+    const project = createPersistedProjectRecord({
+      ...plain,
+      projectId: "project-with-roots",
+      additionalDirectories: ["/tmp/shared", "/tmp/docs"],
+    });
+    await projectRegistry.upsert(project);
+
+    expect(await projectRegistry.get(project.projectId)).toMatchObject({
+      additionalDirectories: ["/tmp/shared", "/tmp/docs"],
+    });
+  });
+
   test("writes once per mutation and skips missing-record mutations", async () => {
     let writes = 0;
     const registry = new FileBackedProjectRegistry(

@@ -3666,6 +3666,9 @@ export const ptBR: TranslationResources = {
         title: "Editar projeto",
         name: "Nome",
         nameLabel: "Nome do projeto",
+        additionalDirectories: "Pastas adicionais padrão",
+        additionalDirectoriesHint:
+          "Novos espaços de trabalho herdam estas pastas. Você pode alterá-las em cada espaço.",
         icon: "Ícone",
         chooseImage: "Escolher imagem",
         useAutomatic: "Usar automático",

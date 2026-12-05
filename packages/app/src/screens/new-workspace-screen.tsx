@@ -68,6 +68,7 @@ import type { CreateAgentInitialValues } from "@/hooks/use-agent-form-state";
 import { toErrorMessage } from "@/utils/error-messages";
 import {
   getHostProjectId,
+  getHostProjectAdditionalDirectories,
   getWorktreeSupportForHostProject,
   hostProjectFromRoute,
   hostProjectFromWorkspace,
@@ -130,6 +131,7 @@ import {
 } from "./new-workspace/existing-worktrees";
 import { useNewWorkspaceForm } from "./new-workspace/form";
 import {
+  resolveWorkspaceAdditionalDirectories,
   supportsAdditionalWorkspaceDirectories,
   workspaceCreationAdditionalDirectories,
 } from "./new-workspace/additional-directories";
@@ -206,6 +208,39 @@ const NO_TERMINAL_ATTACHMENTS: UserComposerAttachment[] = [];
 function noopChangeAttachments() {}
 function noopClearDraft() {}
 const getTerminalDraftRevision = () => 0;
+
+function useNewWorkspaceAdditionalDirectories(input: {
+  project: HostProjectListItem | null;
+  serverId: string;
+}): {
+  additionalDirectories: string[];
+  onChange: (directories: string[]) => void;
+} {
+  const projectId = input.project ? getHostProjectId(input.project, input.serverId) : null;
+  const projectDefaults = input.project
+    ? getHostProjectAdditionalDirectories(input.project, input.serverId)
+    : [];
+  const projectContextKey = `${input.serverId}:${projectId ?? ""}`;
+  const [manual, setManual] = useState<{
+    projectContextKey: string;
+    directories: string[];
+  } | null>(null);
+  const manualOverride = useMemo(
+    () => (manual?.projectContextKey === projectContextKey ? manual.directories : null),
+    [manual, projectContextKey],
+  );
+  const onChange = useCallback(
+    (directories: string[]) => setManual({ projectContextKey, directories }),
+    [projectContextKey],
+  );
+  return {
+    additionalDirectories: resolveWorkspaceAdditionalDirectories({
+      projectDefaults,
+      manualOverride,
+    }),
+    onChange,
+  };
+}
 
 // Stable reference so the keyboard-action handler doesn't re-register each render.
 const PROJECT_PICK_ACTIONS: readonly KeyboardActionId[] = [
@@ -395,9 +430,10 @@ async function createMultiplicityWorkspace(input: {
           projectId,
         },
     ...(firstAgentContext ? { firstAgentContext } : {}),
-    ...(input.additionalDirectories.length > 0
-      ? { additionalDirectories: input.additionalDirectories }
-      : {}),
+    // Always send the effective array. An explicit empty array opts this
+    // workspace out of its project defaults, including terminal launches and
+    // providers without multi-directory support.
+    additionalDirectories: input.additionalDirectories,
     ...(Object.keys(input.metadata).length > 0 ? { metadata: { ...input.metadata } } : {}),
   };
   const payload = await input.client.createWorkspace({
@@ -995,7 +1031,6 @@ export function NewWorkspaceScreen({
     WorkspaceCreationResult | { workspace: null }
   >({ workspace: null });
   const [pendingAction, setPendingAction] = useState<"chat" | "empty" | "terminal" | null>(null);
-  const [additionalDirectories, setAdditionalDirectories] = useState<string[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const openAddProjectPicker = useOpenAddProject();
@@ -1010,10 +1045,6 @@ export function NewWorkspaceScreen({
   const isStillOnCreateScreen = useNewWorkspaceScreenPresence();
   const isScreenFocused = useIsFocused();
   const projectPickHandlerId = useId();
-
-  useEffect(() => {
-    setAdditionalDirectories([]);
-  }, [selectedServerId]);
 
   // Launch target: what the composer submits to (chat agent, or a terminal
   // profile). Mirrors useWorkspaceIsolation's pattern below: the derived
@@ -1087,6 +1118,11 @@ export function NewWorkspaceScreen({
     lastActiveProject,
     allowAllProjects: supportsWorkspaceMultiplicity,
   });
+  const { additionalDirectories, onChange: handleAdditionalDirectoriesChange } =
+    useNewWorkspaceAdditionalDirectories({
+      project: selectedProject,
+      serverId: selectedServerId,
+    });
   const projectIconTargets = useMemo(
     () => buildNewWorkspaceProjectIconTargets(projects, selectedServerId),
     [projects, selectedServerId],
@@ -1690,7 +1726,7 @@ export function NewWorkspaceScreen({
       serverId: selectedServerId,
       primaryDirectory: workingDirectory,
       directories: additionalDirectories,
-      onChange: setAdditionalDirectories,
+      onChange: handleAdditionalDirectoriesChange,
     },
   });
 

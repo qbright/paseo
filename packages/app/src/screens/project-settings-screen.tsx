@@ -224,6 +224,10 @@ function ProjectSettingsBody({
 
   const data = readQuery.data;
   const supportsCustomIcon = useHostFeature(selectedHost.serverId, "projectCustomIcon");
+  const supportsAdditionalDirectories = useHostFeature(
+    selectedHost.serverId,
+    "projectAdditionalDirectories",
+  );
   const customIconRevision = selectedHost.customIconRevision ?? null;
   const projectIconTargets = useMemo(() => {
     const target = createProjectIconTarget({
@@ -236,16 +240,20 @@ function ProjectSettingsBody({
   const projectIconDataUri = projectIcons.get(project.viewKey) ?? null;
   const editSnapshot = useMemo<ProjectEditFormSnapshot>(
     () => ({
+      projectRootPath: selectedHost.repoRoot,
       projectName: selectedHost.projectName,
       projectCustomName: selectedHost.projectCustomName,
       hasCustomIcon: customIconRevision !== null,
       currentIconDataUri: projectIconDataUri,
+      additionalDirectories: selectedHost.additionalDirectories,
     }),
     [
       customIconRevision,
       projectIconDataUri,
       selectedHost.projectCustomName,
       selectedHost.projectName,
+      selectedHost.additionalDirectories,
+      selectedHost.repoRoot,
     ],
   );
   const loadedConfig: PaseoConfigRaw | null = data?.ok ? (data.config ?? {}) : null;
@@ -303,6 +311,7 @@ function ProjectSettingsBody({
         projectViewKey={project.viewKey}
         client={client}
         supportsCustomIcon={supportsCustomIcon}
+        supportsAdditionalDirectories={supportsAdditionalDirectories}
         snapshot={editSnapshot}
       />
 

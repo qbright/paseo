@@ -22,6 +22,7 @@ import {
 } from "@/projects/edit-form";
 import { importProjectIconFromUrl } from "@/projects/import-project-icon";
 import { toErrorMessage } from "@/utils/error-messages";
+import { AdditionalDirectoriesControl } from "@/screens/new-workspace/form/additional-directories-control";
 
 export interface ProjectEditSheetProps {
   visible: boolean;
@@ -32,6 +33,8 @@ export interface ProjectEditSheetProps {
   client: DaemonClient;
   /** False on hosts that predate custom project icons — the icon field is hidden. */
   supportsCustomIcon: boolean;
+  /** False on hosts that cannot persist project defaults — the directory field is hidden. */
+  supportsAdditionalDirectories: boolean;
   snapshot: ProjectEditFormSnapshot;
 }
 
@@ -39,10 +42,12 @@ export interface ProjectEditSheetProps {
 export function ProjectEditSheet({
   visible,
   onClose,
+  serverId,
   projectId,
   projectViewKey,
   client,
   supportsCustomIcon,
+  supportsAdditionalDirectories,
   snapshot,
 }: ProjectEditSheetProps) {
   const { t } = useTranslation();
@@ -142,6 +147,25 @@ export function ProjectEditSheet({
         />
       </Field>
 
+      {supportsAdditionalDirectories ? (
+        <Field
+          label={t("settings.project.edit.additionalDirectories")}
+          hint={t("settings.project.edit.additionalDirectoriesHint")}
+          error={state.error?.scope === "additionalDirectories" ? state.error.message : null}
+        >
+          <AdditionalDirectoriesControl
+            variant="field"
+            serverId={serverId}
+            primaryDirectory={snapshot.projectRootPath}
+            directories={state.additionalDirectories}
+            onChange={form.setAdditionalDirectories}
+            disabled={isSaving}
+            showLabel={false}
+            testID="project-edit-additional-directories-trigger"
+          />
+        </Field>
+      ) : null}
+
       {supportsCustomIcon ? (
         <Field
           label={t("settings.project.edit.icon")}
@@ -221,7 +245,7 @@ async function step<T>(scope: ProjectEditFormError["scope"], run: () => Promise<
 }
 
 /**
- * One submit, up to two RPCs. Icon bytes are acquired before either RPC runs
+ * One submit, up to three RPCs. Icon bytes are acquired before any RPC runs
  * because that is the step most likely to fail; past that point both RPCs take
  * the same inputs on a retry, so a failure between them is safe to submit again.
  */
@@ -231,9 +255,14 @@ async function submitProjectEdit(input: {
   submission: ProjectEditSubmission;
 }): Promise<void> {
   const { client, projectId, submission } = input;
-  const { rename, icon } = submission;
+  const { rename, icon, additionalDirectories } = submission;
 
   const source = icon ? await step("icon", () => acquireIconSource(icon)) : null;
+  if (additionalDirectories) {
+    await step("additionalDirectories", () =>
+      client.setProjectAdditionalDirectories(projectId, additionalDirectories),
+    );
+  }
   if (rename) {
     await step("name", () => client.renameProject(projectId, rename.customName));
   }

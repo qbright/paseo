@@ -3783,6 +3783,9 @@ export const en = {
         title: "Edit project",
         name: "Name",
         nameLabel: "Project name",
+        additionalDirectories: "Default additional folders",
+        additionalDirectoriesHint:
+          "New workspaces inherit these folders. You can add or remove them for an individual workspace.",
         icon: "Icon",
         chooseImage: "Choose image",
         useAutomatic: "Use automatic",

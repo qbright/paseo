@@ -175,10 +175,14 @@ export function normalizeWorkspaceDescriptor(
     // consumer can read workspace.workspaceDirectory directly. Empty means "no
     // usable directory" (older daemons may omit it; the wire field is optional).
     workspaceDirectory: normalizeWorkspacePath(payload.workspaceDirectory) ?? "",
-    additionalDirectories: (payload.additionalDirectories ?? []).flatMap((directory) => {
-      const normalized = normalizeWorkspacePath(directory);
-      return normalized ? [normalized] : [];
-    }),
+    ...(payload.additionalDirectories !== undefined
+      ? {
+          additionalDirectories: payload.additionalDirectories.flatMap((directory) => {
+            const normalized = normalizeWorkspacePath(directory);
+            return normalized ? [normalized] : [];
+          }),
+        }
+      : {}),
     worktreeSlug: payload.worktreeSlug,
     // COMPAT(workspaceSetupObservation): added in v0.12.0, old hosts omit metadata; remove after 2027-04-19.
     setupStatus: payload.setupStatus ?? null,
@@ -214,6 +218,7 @@ export interface ProjectDescriptor {
   projectIconRevision?: string;
   projectRootPath: string;
   projectKind: WorkspaceDescriptorPayload["projectKind"];
+  additionalDirectories?: string[];
 }
 
 export function normalizeProjectDescriptor(
@@ -228,6 +233,10 @@ export function normalizeProjectDescriptor(
     projectIconRevision: payload.projectIconRevision,
     projectRootPath: payload.projectRootPath,
     projectKind: payload.projectKind,
+    additionalDirectories: (payload.additionalDirectories ?? []).flatMap((directory) => {
+      const normalized = normalizeWorkspacePath(directory);
+      return normalized ? [normalized] : [];
+    }),
   };
 }
 

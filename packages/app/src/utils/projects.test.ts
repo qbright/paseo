@@ -104,6 +104,27 @@ describe("buildProjects", () => {
     });
   });
 
+  test("keeps each host project's inherited additional directories", () => {
+    const result = buildProjects({
+      hosts: [
+        {
+          serverId: "host-a",
+          serverName: "Host A",
+          isOnline: true,
+          projects: [
+            {
+              ...descriptor("prj_a", "shared", "/a/app"),
+              additionalDirectories: ["/a/shared", "/a/docs"],
+            },
+          ],
+          workspaces: [],
+        },
+      ],
+    });
+
+    expect(result.projects[0]?.hosts[0]?.additionalDirectories).toEqual(["/a/shared", "/a/docs"]);
+  });
+
   test("keeps a new project's own root when it has not created a workspace", () => {
     const result = buildProjects({
       hosts: [

@@ -3676,6 +3676,9 @@ export const ru: TranslationResources = {
         title: "Изменить проект",
         name: "Название",
         nameLabel: "Название проекта",
+        additionalDirectories: "Дополнительные папки по умолчанию",
+        additionalDirectoriesHint:
+          "Новые рабочие области наследуют эти папки. Их можно изменить для отдельной рабочей области.",
         icon: "Значок",
         chooseImage: "Выбрать изображение",
         useAutomatic: "Использовать автоматический значок",

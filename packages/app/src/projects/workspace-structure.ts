@@ -9,6 +9,7 @@ export interface WorkspaceStructureHostPlacement {
   worktreeSupport: "supported" | "unsupported" | "unknown";
   customIconRevision?: string | null;
   iconRevision?: string;
+  additionalDirectories?: string[];
 }
 
 export interface WorkspaceStructureProject {
@@ -170,6 +171,9 @@ function addProjectToView(input: {
     worktreeSupport: project.projectKind === "git" ? "supported" : "unsupported",
     customIconRevision: project.projectCustomIconRevision,
     iconRevision: project.projectIconRevision,
+    ...(project.additionalDirectories !== undefined
+      ? { additionalDirectories: project.additionalDirectories }
+      : {}),
   };
   const draft = byProject.get(viewKey);
   if (!draft) {
