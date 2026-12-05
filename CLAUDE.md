@@ -126,9 +126,11 @@ Merge normal PRs into `main`, including while a beta soaks or a release is being
 release builds in a short-lived release workspace from `origin/main` or a release tag; see
 [release base and source](docs/release.md#release-base-and-source).
 
-Local custom features also merge into `main` when complete and validated. The custom nuc5 build
-must come from a clean `main` checkout; feature branches are temporary and are never deployment
-sources.
+Local custom features also merge into `main` when complete and validated. Every artifact intended
+for installation, deployment, distribution or later use is compiled from a clean `main` checkout;
+this covers all workspace packages, the daemon, CLI, mobile apps, web, desktop, packages and release
+archives. Feature branches are temporary and never produce release artifacts. nuc5 is one consumer
+of those main-built artifacts, not the boundary of this rule.
 
 ## Critical rules
 

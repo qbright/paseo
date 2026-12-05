@@ -195,20 +195,31 @@ not, then get the batch approved. There is no release label or queue.
 
 For a promotion, every item defaults to defer.
 
+## Build source
+
+Every artifact intended for installation, deployment, distribution or later use is compiled from a
+clean `main` checkout. This applies to every workspace package, the daemon, CLI, mobile apps, web,
+desktop, packaged release archives and local package tarballs. A feature branch may be typechecked
+and test-built, but its output must not be saved, installed, deployed or published. Merge the
+validated feature into `main` first, then rebuild the artifact from `main`.
+
+nuc5 is one consumer of these main-built artifacts. The rules below add nuc5-specific packaging and
+installation checks; they do not narrow the general build-source rule.
+
 ## Local nuc5 custom builds
 
-nuc5 runs the seven `@getpaseo/*` packages built from this checkout. Do not install the public
-`@getpaseo/cli@latest` package or mix public and local packages. Restarting the daemon only
-restarts the process; it does not replace installed package files.
+nuc5 runs the seven local `@getpaseo/*` packages built from `main`. Do not install the public
+`@getpaseo/cli@latest` package or mix public and local packages. Restarting the daemon only restarts
+the process; it does not replace installed package files.
 
 The repository source baseline is `main`, which currently carries official `v0.19.2` plus the local
 custom changes. The version table below records the last release actually installed on nuc5; update
 it only after all package, daemon, MCP and installed-code checks pass.
 
 Merge official Paseo updates and every completed local customization into `main`. Feature branches
-are temporary integration workspaces and must be merged into `main` after validation. Build and
-deploy nuc5 only from a clean `main` checkout whose HEAD contains both the intended upstream code
-and the custom changes; never build it from a feature branch or from public packages.
+are temporary integration workspaces and must be merged into `main` after validation. Build the
+packages for nuc5 only from a clean `main` checkout whose HEAD contains both the intended upstream
+code and the custom changes; never pack them from a feature branch or use public packages instead.
 
 The deployable set is one version of all seven workspaces:
 
