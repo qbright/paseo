@@ -6,6 +6,7 @@ import {
   type DaemonInstallOriginRuntime,
 } from "./install-origin.js";
 import { npmGlobalPaseoCli, type NpmGlobalPaseoCli } from "./npm-global-cli.js";
+import { CUSTOM_UPDATE_ONLY_ERROR, isCustomUpdateOnly } from "./update-policy.js";
 
 export type DaemonSelfUpdatePhase = "starting" | "downloading" | "installing" | "complete";
 
@@ -55,6 +56,10 @@ export class DaemonSelfUpdater {
   async update(input: DaemonSelfUpdateInput): Promise<DaemonSelfUpdateResult> {
     if (input.desktopManaged) {
       return { success: false, error: DESKTOP_MANAGED_UPDATE_ERROR, newVersion: null };
+    }
+
+    if (isCustomUpdateOnly()) {
+      return { success: false, error: CUSTOM_UPDATE_ONLY_ERROR, newVersion: null };
     }
 
     if (this.inProgress) {

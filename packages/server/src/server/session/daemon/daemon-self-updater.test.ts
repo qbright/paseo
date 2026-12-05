@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, onTestFinished, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
   DaemonSelfUpdateInProgressError,
   DaemonSelfUpdater,
@@ -13,6 +13,11 @@ import {
   type CommandResult,
   type NpmGlobalPaseoInstall,
 } from "./npm-global-cli.js";
+import {
+  CUSTOM_UPDATE_ONLY_ENV,
+  CUSTOM_UPDATE_ONLY_ERROR,
+  supportsDaemonSelfUpdate,
+} from "./update-policy.js";
 
 interface TestLogger {
   errors: Array<{ obj: object; msg?: string }>;
@@ -161,6 +166,34 @@ describe("DaemonSelfUpdater", () => {
     });
     expect(phases).toEqual([]);
     expect(calls).toEqual([]);
+  });
+
+  test("refuses npm self-update for a custom-only build", async () => {
+    vi.stubEnv(CUSTOM_UPDATE_ONLY_ENV, "1");
+    onTestFinished(() => vi.unstubAllEnvs());
+    const calls: RuntimeCall[] = [];
+    const runtime = createRuntime({ calls, inspections: [] });
+
+    const { result, phases } = await runUpdate({ runtime });
+
+    expect(result).toEqual({
+      success: false,
+      error: CUSTOM_UPDATE_ONLY_ERROR,
+      newVersion: null,
+    });
+    expect(phases).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  test("advertises self-update only for normal standalone installs", () => {
+    expect(supportsDaemonSelfUpdate({ desktopManaged: false, env: {} })).toBe(true);
+    expect(supportsDaemonSelfUpdate({ desktopManaged: true, env: {} })).toBe(false);
+    expect(
+      supportsDaemonSelfUpdate({
+        desktopManaged: false,
+        env: { [CUSTOM_UPDATE_ONLY_ENV]: "1" },
+      }),
+    ).toBe(false);
   });
 
   test("updates a daemon that is running from the npm global cli install", async () => {

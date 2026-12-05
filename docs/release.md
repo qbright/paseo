@@ -173,6 +173,98 @@ not, then get the batch approved. There is no release label or queue.
 
 For a promotion, every item defaults to defer.
 
+## Local nuc5 custom builds
+
+nuc5 runs the seven `@getpaseo/*` packages built from this checkout. Do not install the public
+`@getpaseo/cli@latest` package or mix public and local packages. Restarting the daemon only
+restarts the process; it does not replace installed package files.
+
+Merge official Paseo updates and every completed local customization into `main`. Feature branches
+are temporary integration workspaces and must be merged into `main` after validation. Build and
+deploy nuc5 only from a clean `main` checkout whose HEAD contains both the intended upstream code
+and the custom changes; never build it from a feature branch or from public packages.
+
+The deployable set is one version of all seven workspaces:
+
+1. `@getpaseo/highlight`
+2. `@getpaseo/relay`
+3. `@getpaseo/protocol`
+4. `@getpaseo/client`
+5. `@getpaseo/plugin`
+6. `@getpaseo/server`
+7. `@getpaseo/cli`
+
+Update nuc5 from the intended source commit:
+
+```bash
+# On a clean main checkout, merge or rebase to the intended official source and verify that the
+# custom changes are still present.
+git fetch upstream --tags
+git status --short
+
+# Validate, then build every package consumed by the daemon and CLI.
+npm run typecheck --workspace=@getpaseo/app
+npm run typecheck --workspace=@getpaseo/protocol
+npm run typecheck --workspace=@getpaseo/client
+npm run typecheck --workspace=@getpaseo/server
+npm run build:server:clean
+
+# Pack the already-built workspaces without running another build in each package.
+release_ts=$(date -u +%Y%m%dT%H%M%SZ)
+pack_dir="/private/tmp/paseo-custom-$release_ts"
+mkdir -p "$pack_dir"
+for workspace in @getpaseo/highlight @getpaseo/relay @getpaseo/protocol \
+  @getpaseo/client @getpaseo/plugin @getpaseo/server @getpaseo/cli; do
+  npm pack --ignore-scripts --pack-destination "$pack_dir" --workspace="$workspace"
+done
+(cd "$pack_dir" && shasum -a 256 ./*.tgz > SHA256SUMS)
+```
+
+Copy the tarballs and `SHA256SUMS` to a new directory under
+`/home/zqbright/.local/share/paseo-local/releases/`, then verify them on nuc5. Stop only
+`paseo.service`, install all seven local tarballs in one command, and restart it:
+
+```bash
+ssh nuc5 'set -eu
+  export PATH=/home/zqbright/.local/opt/node-v22.23.5-linux-x64/bin:$PATH
+  release_dir=/home/zqbright/.local/share/paseo-local/releases/<release_ts>
+  cd "$release_dir"
+  sha256sum -c SHA256SUMS
+  systemctl --user stop paseo.service
+  npm install -g --offline --no-audit --no-fund \
+    ./getpaseo-highlight-<version>.tgz \
+    ./getpaseo-relay-<version>.tgz \
+    ./getpaseo-protocol-<version>.tgz \
+    ./getpaseo-client-<version>.tgz \
+    ./getpaseo-plugin-<version>.tgz \
+    ./getpaseo-server-<version>.tgz \
+    ./getpaseo-cli-<version>.tgz
+  ln -sfn "$release_dir" /home/zqbright/.local/share/paseo-local/releases/current
+  cp receipt.json /home/zqbright/.paseo/local-build.json
+  systemctl --user restart paseo.service
+'
+```
+
+Do not continue when checksum verification or the all-package install fails. The update is
+complete only when all of these checks pass:
+
+- `npm ls -g --depth=0` reports the same version for all seven `@getpaseo/*` packages.
+- `paseo --version` and `paseo daemon status --home ~/.paseo --json` report that version.
+- `paseo daemon status --home ~/.paseo --json` reports `localDaemon: running`.
+- The installed server contains this branch's custom runtime workspace code.
+- `list_hosts` reports nuc5 online at the same version.
+- The release receipt records the source commit, worktree diff SHA-256, release directory and
+  creation time.
+
+### Current nuc5 version list
+
+Refresh this table every Friday at 20:00 in `Asia/Shanghai`. The weekly check reports differences;
+it does not install or restart nuc5 without a separate update request.
+
+| Checked at (UTC) | Source tag | Source commit                              | Release directory  | Package versions | Daemon  | MCP host version |
+| ---------------- | ---------- | ------------------------------------------ | ------------------ | ---------------- | ------- | ---------------- |
+| 2026-12-04 15:39 | `v0.19.1`  | `7042a46a9ffcafd446b1090725e3a4587457e0c6` | `20261204T151746Z` | all `0.19.1`     | running | `0.19.1`         |
+
 ## Reconcile main
 
 Open the reconcile PR during Preparation, right after pushing `release/vX.Y.Z` or `release/vX.Y.Z-beta.N`. Its CI takes about 30 minutes and npm publication takes about 5, so opening it at Ship would leave Ship waiting on CI. An unmerged PR changes nothing on `main`. Reconcile reads only the release branch commit, so it does not wait for the release branch's `CI` or `Desktop Packages`:

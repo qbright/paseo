@@ -126,6 +126,10 @@ Merge normal PRs into `main`, including while a beta soaks or a release is being
 release builds in a short-lived release workspace from `origin/main` or a release tag; see
 [release base and source](docs/release.md#release-base-and-source).
 
+Local custom features also merge into `main` when complete and validated. The custom nuc5 build
+must come from a clean `main` checkout; feature branches are temporary and are never deployment
+sources.
+
 ## Critical rules
 
 - **NEVER restart the main Paseo daemon on port 6767 without permission** — it manages all running agents. If you're an agent, restarting it kills your own process.

@@ -65,6 +65,7 @@ CLAUDE.local.md
 .debug.conversations/
 .debug/
 .dev/
+.dev-multidir/
 .paseo/
 .wrangler/
 **/.wrangler/
