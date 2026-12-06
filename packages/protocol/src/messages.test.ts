@@ -746,4 +746,45 @@ describe("push notification preferences protocol compatibility", () => {
     });
     expect(parsed.features?.pushNotificationPreferences).toBe(true);
   });
+
+  test("parses the Codex Plan read-only compatibility gate", () => {
+    const parsed = parseServerInfoStatusPayload({
+      status: "server_info",
+      serverId: "srv-1",
+      features: { codexPlanReadonly: true },
+    });
+    expect(parsed.features?.codexPlanReadonly).toBe(true);
+  });
+});
+
+describe("provider session imports", () => {
+  test("accepts optional effective provider options without changing legacy imports", () => {
+    const withOptions = SessionInboundMessageSchema.parse({
+      type: "import_agent_request",
+      requestId: "import-readonly",
+      providerId: "codex",
+      providerHandleId: "thread-1",
+      providerOptions: {
+        plan_mode: true,
+        sandbox_mode: "read-only",
+        approval_policy: "never",
+      },
+    });
+    const legacy = SessionInboundMessageSchema.parse({
+      type: "import_agent_request",
+      requestId: "import-legacy",
+      providerId: "codex",
+      providerHandleId: "thread-2",
+    });
+
+    expect(withOptions).toMatchObject({
+      type: "import_agent_request",
+      providerOptions: {
+        plan_mode: true,
+        sandbox_mode: "read-only",
+        approval_policy: "never",
+      },
+    });
+    expect(legacy).not.toHaveProperty("providerOptions");
+  });
 });

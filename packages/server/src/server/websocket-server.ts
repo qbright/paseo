@@ -2497,6 +2497,7 @@ export class VoiceAssistantWebSocketServer {
         providerInstallation: true,
         ownedSubscriptions: true,
         providerOptionControls: true,
+        codexPlanReadonly: true,
         entityMetadata: true,
         diffSubscription: true,
         binaryChunkingV1: true,

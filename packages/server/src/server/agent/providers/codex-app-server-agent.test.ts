@@ -2042,6 +2042,146 @@ describe("Codex app-server provider", () => {
     },
   );
 
+  test("imports with Codex Plan and a read-only sandbox as independent effective policies", async () => {
+    const appServer = createFakeCodexAppServer({
+      "collaborationMode/list": () => ({
+        data: [
+          { name: "Plan", mode: "plan", model: null, reasoning_effort: "medium" },
+          { name: "Default", mode: "default", model: null, reasoning_effort: null },
+        ],
+      }),
+      "thread/resume": () => ({
+        approvalPolicy: "never",
+        sandbox: { type: "readOnly" },
+      }),
+    });
+    const provider = createProviderWithFakeAppServer(appServer);
+    const config = createConfig({
+      providerOptions: {
+        plan_mode: true,
+        sandbox_mode: "read-only",
+        approval_policy: "never",
+      },
+    });
+    const imported = await provider.importSession(
+      { providerHandleId: "native-readonly-thread", cwd: config.cwd! },
+      { config, storedConfig: config },
+    );
+
+    try {
+      await imported.session.startTurn("inspect only");
+      const turnStart = await appServer.waitForTurnStart();
+      expect(turnStart).toMatchObject({
+        threadId: "native-readonly-thread",
+        sandboxPolicy: { type: "readOnly" },
+        collaborationMode: { mode: "plan" },
+      });
+      expect(turnStart).not.toHaveProperty("approvalPolicy");
+      expect(
+        appServer.requests().find((request) => request.method === "thread/resume")?.params,
+      ).toMatchObject({
+        config: {
+          approval_policy: "never",
+          sandbox_mode: "read-only",
+        },
+      });
+      await expect(imported.session.getRuntimeInfo()).resolves.toMatchObject({
+        extra: {
+          collaborationMode: "Plan",
+          sandboxMode: "read-only",
+          approvalPolicy: "never",
+        },
+      });
+      appServer.assertNoErrors();
+    } finally {
+      await imported.session.close();
+    }
+  });
+
+  test("reports the app-server's resolved policy from thread/start", async () => {
+    const appServer = createFakeCodexAppServer({
+      "collaborationMode/list": () => ({
+        data: [{ name: "Plan", mode: "plan", model: null, reasoning_effort: null }],
+      }),
+      "thread/start": () => ({
+        thread: { id: "started-readonly-thread" },
+        approvalPolicy: "never",
+        sandbox: { type: "readOnly" },
+      }),
+    });
+    const session = await createProviderWithFakeAppServer(appServer).createSession(
+      createConfig({
+        providerOptions: {
+          plan_mode: true,
+          sandbox_mode: "read-only",
+          approval_policy: "never",
+        },
+      }),
+    );
+    try {
+      await expect(session.getRuntimeInfo()).resolves.toMatchObject({
+        extra: {
+          collaborationMode: "Plan",
+          sandboxMode: "read-only",
+          approvalPolicy: "never",
+        },
+      });
+    } finally {
+      await session.close();
+    }
+  });
+
+  test.each([
+    {
+      name: "workspace write",
+      response: { approvalPolicy: "never", sandbox: { type: "workspaceWrite" } },
+      expected: { sandboxMode: "workspace-write", approvalPolicy: "never" },
+    },
+    {
+      name: "different approval policy",
+      response: { approvalPolicy: "on-request", sandbox: { type: "readOnly" } },
+      expected: { sandboxMode: "read-only", approvalPolicy: "on-request" },
+    },
+    {
+      name: "missing thread policy",
+      response: {},
+      expected: {},
+    },
+  ])(
+    "reports the app-server's $name instead of the requested read-only options",
+    async ({ response, expected }) => {
+      const appServer = createFakeCodexAppServer({
+        "collaborationMode/list": () => ({
+          data: [{ name: "Plan", mode: "plan", model: null, reasoning_effort: null }],
+        }),
+        "thread/resume": () => response,
+      });
+      const provider = createProviderWithFakeAppServer(appServer);
+      const config = createConfig({
+        providerOptions: {
+          plan_mode: true,
+          sandbox_mode: "read-only",
+          approval_policy: "never",
+        },
+      });
+      const imported = await provider.importSession(
+        { providerHandleId: "native-mismatched-policy-thread", cwd: config.cwd! },
+        { config, storedConfig: config },
+      );
+
+      try {
+        const runtimeInfo = await imported.session.getRuntimeInfo();
+        expect(runtimeInfo.extra).toMatchObject({ collaborationMode: "Plan", ...expected });
+        if (!("sandboxMode" in expected)) {
+          expect(runtimeInfo.extra).not.toHaveProperty("sandboxMode");
+          expect(runtimeInfo.extra).not.toHaveProperty("approvalPolicy");
+        }
+      } finally {
+        await imported.session.close();
+      }
+    },
+  );
+
   test("provider persistence leaves options owned by the stored agent config", async () => {
     const appServer = createFakeCodexAppServer();
     const provider = createProviderWithFakeAppServer(appServer);

@@ -50,6 +50,7 @@ export interface NormalizedImportAgentRequest {
   workspaceId?: string;
   newWorkspace?: boolean;
   labels?: Record<string, string>;
+  providerOptions?: Record<string, unknown>;
   requestId: string;
 }
 
@@ -119,6 +120,7 @@ export function normalizeImportAgentRequest(
     ...(msg.workspaceId !== undefined ? { workspaceId: msg.workspaceId } : {}),
     ...(msg.newWorkspace !== undefined ? { newWorkspace: msg.newWorkspace } : {}),
     ...(msg.labels !== undefined ? { labels: msg.labels } : {}),
+    ...(msg.providerOptions !== undefined ? { providerOptions: msg.providerOptions } : {}),
     requestId: msg.requestId,
   };
 }
@@ -216,7 +218,7 @@ async function importProviderSessionNow(
   cwd: string,
   workspace: PersistedWorkspaceRecord,
 ): Promise<ImportedProviderSession> {
-  const { provider, providerHandleId, labels } = input.request;
+  const { provider, providerHandleId, labels, providerOptions } = input.request;
 
   const currentRecords = await input.agentStorage.listByProviderSession(provider, providerHandleId);
   const allMatchingRecords = await input.agentStorage.listByProviderSession(
@@ -241,23 +243,17 @@ async function importProviderSessionNow(
     ) {
       labelPatch[PARENT_AGENT_ID_LABEL] = requestedParentAgentId;
     }
-    // Imported roots are workspace state, but a resumed provider session reads its
-    // runtime roots from the stored agent config. Merge them before unarchiving so
-    // re-importing a session that was created by an older Paseo restores its roots.
-    const archivedConfig = archivedRecord.config;
-    const additionalDirectories = Array.from(
-      new Set([
-        ...(archivedConfig?.additionalDirectories ?? []),
-        ...workspace.additionalDirectories,
-      ]),
-    );
-    if (additionalDirectories.length !== (archivedConfig?.additionalDirectories?.length ?? 0)) {
+    const config = mergeArchivedImportConfig({
+      archivedConfig: archivedRecord.config,
+      fallbackProvider: archivedRecord.provider,
+      fallbackCwd: archivedRecord.cwd,
+      workspaceDirectories: workspace.additionalDirectories,
+      providerOptions,
+    });
+    if (config) {
       await input.agentStorage.upsert({
         ...archivedRecord,
-        config: {
-          ...(archivedConfig ?? { provider: archivedRecord.provider, cwd: archivedRecord.cwd }),
-          additionalDirectories,
-        },
+        config,
       });
     }
     await unarchiveAgentState(input.agentStorage, input.agentManager, archivedRecord.id, {
@@ -289,12 +285,42 @@ async function importProviderSessionNow(
       ? { additionalDirectories: workspace.additionalDirectories }
       : {}),
     labels,
+    ...(providerOptions ? { providerOptions } : {}),
   });
   await unarchiveAgentState(input.agentStorage, input.agentManager, snapshot.id);
 
   return {
     snapshot,
     timelineSize: (await input.agentManager.getTimeline(snapshot.id)).length,
+  };
+}
+
+function mergeArchivedImportConfig(input: {
+  archivedConfig: StoredAgentRecord["config"];
+  fallbackProvider: AgentProvider;
+  fallbackCwd: string;
+  workspaceDirectories: string[];
+  providerOptions?: Record<string, unknown>;
+}): StoredAgentRecord["config"] | undefined {
+  // Imported roots are workspace state, but a resumed provider session reads its runtime
+  // roots from stored config. An explicit import policy must also be persisted before the
+  // archived record is reopened, so Paseo never resumes with stale writable settings.
+  const additionalDirectories = Array.from(
+    new Set([
+      ...(input.archivedConfig?.additionalDirectories ?? []),
+      ...input.workspaceDirectories,
+    ]),
+  );
+  const rootsChanged =
+    additionalDirectories.length !== (input.archivedConfig?.additionalDirectories?.length ?? 0);
+  if (!input.archivedConfig && additionalDirectories.length === 0 && !input.providerOptions) {
+    return undefined;
+  }
+  if (!rootsChanged && !input.providerOptions) return undefined;
+  return {
+    ...(input.archivedConfig ?? { provider: input.fallbackProvider, cwd: input.fallbackCwd }),
+    ...(additionalDirectories.length > 0 ? { additionalDirectories } : {}),
+    ...(input.providerOptions ? { providerOptions: input.providerOptions } : {}),
   };
 }
 

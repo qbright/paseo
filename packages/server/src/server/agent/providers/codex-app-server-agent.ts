@@ -2531,6 +2531,20 @@ function toCodexSandboxPolicyType(type: string): string {
   }
 }
 
+/** The public provider option for an app-server's reported sandbox policy. */
+function codexSandboxModeFromPolicy(policy: Record<string, unknown> | null): string | undefined {
+  switch (policy?.type) {
+    case "readOnly":
+      return "read-only";
+    case "workspaceWrite":
+      return "workspace-write";
+    case "dangerFullAccess":
+      return "danger-full-access";
+    default:
+      return undefined;
+  }
+}
+
 const ThreadStartedNotificationSchema = z
   .object({
     thread: z.object({ id: z.string() }).passthrough(),
@@ -3855,6 +3869,7 @@ export class CodexAppServerAgentSession implements AgentSession {
   > | null = null;
   private configuredDeveloperInstructions: string | undefined;
   private resolvedSandboxPolicy: Record<string, unknown> | null = null;
+  private resolvedApprovalPolicy: string | null = null;
   private currentThreadId: string | null = null;
   // Codex writes a new thread's rollout at its first turn. Until then the thread exists only
   // in this app-server, so no other app-server can resume it and it is not reported.
@@ -4181,11 +4196,17 @@ export class CodexAppServerAgentSession implements AgentSession {
     return composeSystemPromptParts(this.configuredDeveloperInstructions, paseoInstructions);
   }
 
-  private rememberResolvedSandboxPolicy(response: unknown): void {
-    const sandbox = toObjectRecord(toObjectRecord(response)?.sandbox);
+  private rememberResolvedThreadPolicy(response: unknown): void {
+    const record = toObjectRecord(response);
+    const sandbox = toObjectRecord(record?.sandbox);
     this.resolvedSandboxPolicy = sandbox ?? null;
-    if (sandbox?.type !== "workspaceWrite") return;
-    this.resolvedWorkspaceWrite = readSandboxWorkspaceWrite(sandbox);
+    const approvalPolicy = record?.approvalPolicy ?? record?.approval_policy;
+    this.resolvedApprovalPolicy =
+      typeof approvalPolicy === "string" && approvalPolicy ? approvalPolicy : null;
+    if (sandbox?.type === "workspaceWrite") {
+      this.resolvedWorkspaceWrite = readSandboxWorkspaceWrite(sandbox);
+    }
+    this.cachedRuntimeInfo = null;
   }
 
   private createClosedError(): Error {
@@ -4650,7 +4671,7 @@ export class CodexAppServerAgentSession implements AgentSession {
       if (!ids.includes(this.currentThreadId)) {
         await this.applyCustomProviderToResume(this.currentThreadId, params, codexConfig);
         const response = await this.client.request("thread/resume", params);
-        this.rememberResolvedSandboxPolicy(response);
+        this.rememberResolvedThreadPolicy(response);
         this.rememberRestoredCollaborationMode(response);
       }
     } catch (error) {
@@ -4665,7 +4686,7 @@ export class CodexAppServerAgentSession implements AgentSession {
           }
         }
         const response = await this.client.request("thread/resume", params);
-        this.rememberResolvedSandboxPolicy(response);
+        this.rememberResolvedThreadPolicy(response);
         this.rememberRestoredCollaborationMode(response);
         this.logger.info({ threadId }, "Unarchived Codex thread to restore active Paseo agent");
       } else {
@@ -5263,15 +5284,20 @@ export class CodexAppServerAgentSession implements AgentSession {
     if (!this.currentThreadId) {
       await this.ensureThread();
     }
+    const collaborationMode = this.resolvedCollaborationMode?.name;
+    const sandboxMode = codexSandboxModeFromPolicy(this.resolvedSandboxPolicy);
+    const extra = {
+      ...(collaborationMode ? { collaborationMode } : {}),
+      ...(sandboxMode ? { sandboxMode } : {}),
+      ...(this.resolvedApprovalPolicy ? { approvalPolicy: this.resolvedApprovalPolicy } : {}),
+    };
     const info: AgentRuntimeInfo = {
       provider: CODEX_PROVIDER,
       sessionId: this.savedCurrentThreadId(),
       model: this.config.model ?? null,
       thinkingOptionId: normalizeCodexThinkingOptionId(this.config.thinkingOptionId) ?? null,
       modeId: this.currentMode ?? null,
-      extra: this.resolvedCollaborationMode
-        ? { collaborationMode: this.resolvedCollaborationMode.name }
-        : undefined,
+      extra: Object.keys(extra).length > 0 ? extra : undefined,
     };
     this.cachedRuntimeInfo = info;
     return { ...info };
@@ -6251,7 +6277,7 @@ export class CodexAppServerAgentSession implements AgentSession {
 
     const { params, approvalPolicy, sandbox } = this.buildThreadStartRequest(model);
     const rawResponse = await this.client.request("thread/start", params);
-    this.rememberResolvedSandboxPolicy(rawResponse);
+    this.rememberResolvedThreadPolicy(rawResponse);
     const response = toObjectRecord(rawResponse);
     const threadRecord = toObjectRecord(response?.thread);
     const threadId = typeof threadRecord?.id === "string" ? threadRecord.id : undefined;

@@ -6353,6 +6353,57 @@ test("importProviderSession reports the defaults the session launched with, not 
   expect(imported.effectiveOptions).toEqual({ service_tier: "default" });
 });
 
+test("importProviderSession opens with explicit read-only provider options and exposes them as effective", async () => {
+  const workdir = mkdtempSync(join(tmpdir(), "agent-manager-import-readonly-"));
+  onTestFinished(() => rmSync(workdir, { recursive: true, force: true }));
+  const providerOptions = {
+    plan_mode: true,
+    sandbox_mode: "read-only" as const,
+    approval_policy: "never" as const,
+  };
+  class ImportClient extends TestAgentClient {
+    importConfig: AgentSessionConfig | undefined;
+
+    effectiveOptions(own: ProviderOptions | undefined): ProviderOptions {
+      return { service_tier: "default", ...own };
+    }
+
+    async importSession(input: ImportProviderSessionInput, context: ImportProviderSessionContext) {
+      this.importConfig = context.config;
+      return {
+        session: new TestAgentSession({ ...context.config }),
+        config: context.storedConfig,
+        persistence: {
+          provider: "codex",
+          sessionId: input.providerHandleId,
+          nativeHandle: input.providerHandleId,
+          metadata: { provider: "codex", cwd: workdir },
+        },
+        timeline: [],
+      };
+    }
+  }
+  const client = new ImportClient();
+  const manager = new AgentManager({
+    clients: { codex: client },
+    registry: new AgentStorage(join(workdir, "agents"), logger),
+    logger,
+  });
+
+  const imported = await manager.importProviderSession({
+    provider: "codex",
+    providerHandleId: "thread-readonly",
+    cwd: workdir,
+    workspaceId: "ws-readonly",
+    providerOptions,
+  });
+
+  expect(client.importConfig?.providerOptions).toEqual(providerOptions);
+  expect(imported.config.providerOptions).toEqual(providerOptions);
+  expect(imported.effectiveOptions).toEqual({ service_tier: "default", ...providerOptions });
+  await imported.session?.close();
+});
+
 test("importProviderSession preserves the native model instead of applying the new-session default", async () => {
   const workdir = mkdtempSync(join(tmpdir(), "agent-manager-import-model-"));
   onTestFinished(() => rmSync(workdir, { recursive: true, force: true }));

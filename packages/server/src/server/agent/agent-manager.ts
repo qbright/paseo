@@ -2399,6 +2399,7 @@ export class AgentManager {
     additionalDirectories?: string[];
     workspaceId: string;
     labels?: Record<string, string>;
+    providerOptions?: ProviderOptions;
   }): Promise<ManagedAgent> {
     const resolvedAgentId = validateAgentId(this.idFactory(), "importProviderSession");
     return this.trackAgentRegistrationOperation(
@@ -2414,6 +2415,7 @@ export class AgentManager {
       additionalDirectories?: string[];
       workspaceId: string;
       labels?: Record<string, string>;
+      providerOptions?: ProviderOptions;
     },
     resolvedAgentId: string,
   ): Promise<ManagedAgent> {
@@ -2432,6 +2434,7 @@ export class AgentManager {
         ...(input.additionalDirectories?.length
           ? { additionalDirectories: input.additionalDirectories }
           : {}),
+        ...(input.providerOptions ? { providerOptions: input.providerOptions } : {}),
       },
       resolvedAgentId,
       { resolveDefaultModel: false },

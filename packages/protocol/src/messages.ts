@@ -2202,6 +2202,8 @@ export const ImportAgentRequestMessageSchema = z.object({
   // Daemons that predate this field ignore it and reuse that workspace.
   newWorkspace: z.boolean().optional(),
   labels: z.record(z.string(), z.string()).optional(),
+  /** Options the imported provider session must open with. Older daemons ignore this field. */
+  providerOptions: ProviderOptionsSchema.optional(),
   requestId: z.string(),
 });
 
@@ -4532,6 +4534,9 @@ export const ServerInfoStatusPayloadSchema = z
         explicitEventSubscriptions: z.boolean().optional(),
         ownedSubscriptions: z.boolean().optional(),
         providerOptionControls: z.boolean().optional(),
+        // COMPAT(codexPlanReadonly): added after v0.20.0, remove the client gate after the
+        // supported daemon includes the import override and effective-option snapshot contract.
+        codexPlanReadonly: z.boolean().optional(),
         entityMetadata: z.boolean().optional(),
         diffSubscription: z.boolean().optional(),
         binaryChunkingV1: z.boolean().optional(),

@@ -641,6 +641,7 @@ test("normalizeImportAgentRequest carries a request for a new workspace", () => 
     provider: "codex",
     providerHandleId: "thread-1",
     cwd: "/tmp/repo",
+    additionalDirectories: [],
     newWorkspace: true,
   });
 });
@@ -666,6 +667,7 @@ function makeStoredProviderSession(input: {
   nativeHandle?: string;
   workspaceId?: string;
   labels?: Record<string, string>;
+  providerOptions?: Record<string, unknown>;
   archivedAt?: string | null;
 }): StoredAgentRecord {
   return {
@@ -678,7 +680,11 @@ function makeStoredProviderSession(input: {
     lastActivityAt: "2026-04-30T10:30:00.000Z",
     lastUserMessageAt: null,
     labels: input.labels ?? {},
-    config: { provider: "codex", cwd: input.cwd },
+    config: {
+      provider: "codex",
+      cwd: input.cwd,
+      ...(input.providerOptions ? { providerOptions: input.providerOptions } : {}),
+    },
     persistence: {
       provider: "codex",
       sessionId: input.sessionId,
@@ -819,6 +825,7 @@ class ProviderImportHarness {
     cwd?: string;
     labels?: Record<string, string>;
     additionalDirectories?: string[];
+    providerOptions?: Record<string, unknown>;
   }) {
     return importProviderSession({
       request: {
@@ -828,6 +835,7 @@ class ProviderImportHarness {
         cwd: input.cwd,
         additionalDirectories: input.additionalDirectories,
         labels: input.labels,
+        ...(input.providerOptions ? { providerOptions: input.providerOptions } : {}),
       },
       workspaceProvisioning: createImportWorkspace("ws-restored"),
       agentManager: this.manager,
@@ -866,6 +874,31 @@ test("importProviderSession uses the provider import path with the requested lab
     timelineSize: 2,
     createdWorkspace: null,
   });
+});
+
+test("importProviderSession passes provider options into a fresh import", async () => {
+  const harness = await ProviderImportHarness.create();
+  const providerOptions = {
+    plan_mode: true,
+    sandbox_mode: "read-only",
+    approval_policy: "never",
+  };
+
+  await harness.import({
+    providerHandleId: "thread-imported",
+    cwd: "/tmp/imported-agent",
+    providerOptions,
+  });
+
+  expect(harness.freshImports).toEqual([
+    {
+      provider: "codex",
+      providerHandleId: "thread-imported",
+      cwd: "/tmp/imported-agent",
+      workspaceId: "ws-restored",
+      providerOptions,
+    },
+  ]);
 });
 
 test("importProviderSession rejects a provider session with an active stored owner", async () => {
@@ -940,6 +973,38 @@ test("importProviderSession merges additional directories into an archived agent
     workspaceId: "ws-restored",
     config: { additionalDirectories: ["/tmp/shared", "/tmp/docs"] },
   });
+});
+
+test("importProviderSession overwrites archived provider options before reopening", async () => {
+  const harness = await ProviderImportHarness.create({ sessionId: "thread-archived-options" });
+  const archived = makeStoredProviderSession({
+    id: harness.snapshot.id,
+    cwd: harness.snapshot.cwd,
+    sessionId: "thread-archived-options",
+    providerOptions: {
+      plan_mode: false,
+      sandbox_mode: "workspace-write",
+      approval_policy: "on-request",
+    },
+  });
+  await harness.seed(archived);
+
+  await harness.import({
+    providerHandleId: "thread-archived-options",
+    cwd: harness.snapshot.cwd,
+    providerOptions: {
+      plan_mode: true,
+      sandbox_mode: "read-only",
+      approval_policy: "never",
+    },
+  });
+
+  expect((await harness.storage.get(harness.snapshot.id))?.config?.providerOptions).toEqual({
+    plan_mode: true,
+    sandbox_mode: "read-only",
+    approval_policy: "never",
+  });
+  expect(harness.resumeAttempts).toBe(1);
 });
 
 test("importProviderSession rejects an archived session from a different cwd before restoring", async () => {
