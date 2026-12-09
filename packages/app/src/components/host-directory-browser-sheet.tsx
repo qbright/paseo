@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";
-import { ArrowUp, Folder, HardDrive, Home } from "lucide-react-native";
+import ArrowUp from "lucide-react-native/icons/arrow-up";
+import Folder from "lucide-react-native/icons/folder";
+import HardDrive from "lucide-react-native/icons/hard-drive";
+import Home from "lucide-react-native/icons/home";
 import { AdaptiveModalSheet } from "@/components/adaptive-modal-sheet";
 import { Button } from "@/components/ui/button";
 import { FormTextInput } from "@/components/ui/form-field";

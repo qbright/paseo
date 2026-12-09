@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { Text, View, type View as ViewType } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
-import { FolderOpen } from "lucide-react-native";
+import FolderOpen from "lucide-react-native/icons/folder-open";
 
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
