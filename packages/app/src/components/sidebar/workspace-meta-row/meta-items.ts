@@ -11,15 +11,16 @@ import type { WorkspaceServiceSummary } from "./service-summary";
  * filed it under. The host identity stays on the title line. Work first, then the work's state,
  * then the labels a person put on it.
  *
- * Labels are one item rather than one per label: they are drawn as a run of chips with a single
- * separator in front of them, so the line reads as four peers however many labels a workspace
- * carries.
+ * Labels are one item rather than one per label: they are drawn as a run of chips that shrinks
+ * as a whole when the line runs out of room.
  */
 export type MetaRowItem =
+  | { kind: "host" }
   | { kind: "branch"; name: string }
   | { kind: "project"; name: string }
   | { kind: "changeRequest"; hint: PrHint }
   | { kind: "checks"; summary: CheckSummary; label: boolean }
+  | { kind: "diff"; additions: number; deletions: number }
   | { kind: "services"; summary: WorkspaceServiceSummary }
   | { kind: "labels"; labels: readonly WorkspaceLabelDefinition[] };
 
