@@ -4,6 +4,7 @@ import { registerPluginTools } from "./plugin-tools.js";
 import type { FinishSubscriptions, FinishRegistration } from "../finish-subscriptions/index.js";
 import type { AgentMessageDelivery } from "../agent-messages/index.js";
 import type { AgentMessageReceipt } from "../agent-messages/delivery.js";
+import { TOP_LEVEL_QUEUED_PROMPT_GUIDANCE } from "../agent-messages/guidance.js";
 import {
   createHostResolver,
   HostOperationRejectedError,
@@ -16,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { z } from "zod";
 import type { JsonValue } from "@getpaseo/protocol/agent-types";
+import { resolveWorkspaceIsolation } from "@getpaseo/protocol/workspace-isolation";
 import { ensureValidJson } from "../../json-utils.js";
 import { CompactUsageReportSchema, projectCompactUsageReport } from "./usage-projection.js";
 import type { TargetUsageReport } from "../../plugins/usage-sources/index.js";
@@ -25,7 +27,6 @@ import type { Logger } from "pino";
 import type { AgentMode, AgentProvider, AgentSessionConfig } from "../agent-sdk-types.js";
 import type { AgentManager, ManagedAgent } from "../agent-manager.js";
 import {
-  ActiveTurnBehaviorSchema,
   AgentActiveTurnBehaviorSchema,
   AgentProfileSchema,
   type DaemonPermission,
@@ -195,6 +196,13 @@ export interface PaseoToolHostDependencies {
       metadata?: Record<string, JsonValue>;
     },
   ) => Promise<PersistedWorkspaceRecord>;
+  createManagedDirectoryWorkspace?: (input: {
+    workspaceId?: string;
+    title?: string | null;
+    metadata?: Record<string, JsonValue>;
+    background?: boolean;
+    callerWorkspaceId?: string;
+  }) => Promise<PersistedWorkspaceRecord>;
   workspaceScripts?: Pick<WorkspaceScriptsService, "list" | "launch" | "stop">;
   markWorkspaceArchiving?: ArchiveDependencies["markWorkspaceArchiving"];
   clearWorkspaceArchiving?: ArchiveDependencies["clearWorkspaceArchiving"];
@@ -240,6 +248,9 @@ interface ProviderSummary {
   error?: string;
 }
 
+// MCP clients time out a silent tool call after 60 s, so progress goes out well inside that.
+const SPEAK_PROGRESS_INTERVAL_MS = 10_000;
+
 const FULL_AGENT_UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const AGENT_ID_INPUT_SCHEMA = z
@@ -254,9 +265,9 @@ function formatAmbiguousAgentMatches(ids: readonly string[]): string {
 const WorkspaceAutomationSummarySchema = z.object({
   parentWorkspaceId: z.string().optional(),
   workspaceId: z.string(),
-  projectId: z.string(),
+  projectId: z.string().nullable(),
   cwd: z.string(),
-  isolation: z.enum(["local", "worktree"]),
+  isolation: z.enum(["local", "worktree", "managed"]),
   kind: z.enum(["directory", "local_checkout", "worktree"]),
   title: z.string().nullable(),
   background: z.boolean().optional(),
@@ -268,7 +279,11 @@ function toWorkspaceAutomationSummary(workspace: PersistedWorkspaceRecord) {
     workspaceId: workspace.workspaceId,
     projectId: workspace.projectId,
     cwd: workspace.cwd,
-    isolation: workspace.kind === "worktree" ? ("worktree" as const) : ("local" as const),
+    isolation: resolveWorkspaceIsolation({
+      workspaceKind: workspace.kind,
+      projectId: workspace.projectId,
+      isPaseoOwnedDirectory: workspace.isPaseoOwnedDirectory,
+    }),
     kind: workspace.kind,
     title: workspace.title,
     background: workspace.background,
@@ -1521,8 +1536,8 @@ function createToolCatalog(
   };
   const topLevelSendAgentPromptInputSchema = {
     ...commonSendAgentPromptInputSchema,
-    activeTurnBehavior: ActiveTurnBehaviorSchema.optional().describe(
-      'Default "interrupt": the running turn stops and a new turn starts with the prompt. "steer": the prompt joins the running turn; a provider that cannot steer interrupts the turn instead.',
+    activeTurnBehavior: AgentActiveTurnBehaviorSchema.optional().describe(
+      'Default "interrupt": the running turn stops and a new turn starts with the prompt. "steer": the prompt joins the running turn; a provider that cannot steer interrupts the turn instead. "queue": ordinary prompts wait for the running turn to end. Some provider commands can run alongside an active turn.',
     ),
     notifyOnFinish: z
       .boolean()
@@ -1579,11 +1594,20 @@ function createToolCatalog(
             `No speak handler registered for your session '${callerAgentId}'`,
           );
         }
-        await handler({
-          text: args.text,
-          callerAgentId,
-          signal: context?.signal,
-        });
+        // The call blocks until the audio finishes. MCP clients give up on a silent call
+        // after their tool timeout (60 s for Claude Code and Pi), so report progress meanwhile.
+        const progressTimer = context.notifyProgress
+          ? setInterval(context.notifyProgress, SPEAK_PROGRESS_INTERVAL_MS)
+          : undefined;
+        try {
+          await handler({
+            text: args.text,
+            callerAgentId,
+            signal: context?.signal,
+          });
+        } finally {
+          clearInterval(progressTimer);
+        }
         return {
           content: [],
           structuredContent: ensureValidJson({ ok: true }),
@@ -1623,16 +1647,19 @@ function createToolCatalog(
     {
       title: "Create workspace",
       description:
-        "Create a workspace using an existing local checkout or a new Paseo-managed worktree.",
+        "Create a workspace using an existing local checkout, a new Paseo-managed worktree, or a standalone Paseo-managed directory without a project.",
       inputSchema: {
-        isolation: z.enum(["local", "worktree"]),
+        isolation: z.enum(["local", "worktree", "managed"]),
         path: z
           .string()
           .optional()
           .describe(
-            "Local directory or source checkout. Defaults to your current workspace. Local isolation adopts an existing directory and never creates one.",
+            "Local directory or source checkout. Defaults to your current workspace. Local isolation adopts an existing directory and never creates one. Forbidden for managed isolation.",
           ),
-        projectId: z.string().optional().describe("Existing project id to own the workspace."),
+        projectId: z
+          .string()
+          .optional()
+          .describe("Existing project id to own the workspace. Forbidden for managed isolation."),
         title: z.string().trim().min(1).optional(),
         background: z
           .boolean()
@@ -1706,23 +1733,36 @@ function createToolCatalog(
           ? applyRecordPatch<JsonValue>({}, validateWorkspaceMetadataPatch(metadata))
           : undefined;
       let workspace: PersistedWorkspaceRecord;
-      if (isolation === "local") {
+      const worktreeOnlyOptions: Array<[string, unknown]> = [
+        ["mode", mode],
+        ["worktreeSlug", worktreeSlug],
+        ["branchName", branchName],
+        ["baseBranch", baseBranch],
+        ["branch", branch],
+        ["prNumber", prNumber],
+        ["forge", forge],
+      ];
+      if (isolation === "managed") {
+        assertOptionsAbsent([["path", path]], "path cannot be set when isolation is managed");
+        assertOptionsAbsent(
+          [["projectId", projectId]],
+          "projectId cannot be set when isolation is managed",
+        );
+        assertOptionsAbsent(worktreeOnlyOptions, "Worktree options require isolation worktree");
+        if (!options.createManagedDirectoryWorkspace) {
+          throw new Error("Workspace provisioning is not configured");
+        }
+        workspace = await options.createManagedDirectoryWorkspace({
+          ...(title ? { title } : {}),
+          ...workspaceBackgroundIntent(background),
+          ...(initialMetadata !== undefined ? { metadata: initialMetadata } : {}),
+        });
+      } else if (isolation === "local") {
         const cwd = resolveScopedCwd(path, { required: true });
         if (!(await isExistingDirectory(cwd))) {
           throw new PaseoToolInputError(`Directory not found: ${cwd}`);
         }
-        assertOptionsAbsent(
-          [
-            ["mode", mode],
-            ["worktreeSlug", worktreeSlug],
-            ["branchName", branchName],
-            ["baseBranch", baseBranch],
-            ["branch", branch],
-            ["prNumber", prNumber],
-            ["forge", forge],
-          ],
-          "Worktree options require isolation worktree",
-        );
+        assertOptionsAbsent(worktreeOnlyOptions, "Worktree options require isolation worktree");
         if (!options.createDirectoryWorkspace) {
           throw new Error("Workspace provisioning is not configured");
         }
@@ -1792,6 +1832,7 @@ function createToolCatalog(
         resolveProjectPlacement: async (workspaceId) => {
           const workspace = await workspaceRegistry.get(workspaceId);
           if (!workspace) return null;
+          if (!workspace.projectId) return null;
           const project = await options.projectRegistry?.get(workspace.projectId);
           if (!project) return null;
           const snapshot = options.workspaceRuntimeStore?.get(workspace.cwd);
@@ -1880,7 +1921,9 @@ function createToolCatalog(
         null,
       buildWorkspaceDescriptor: async ({ workspace, projectRecord, includeGitData }) => {
         const resolvedProjectRecord =
-          projectRecord ?? (await options.projectRegistry?.get(workspace.projectId)) ?? null;
+          projectRecord ??
+          (workspace.projectId ? await options.projectRegistry?.get(workspace.projectId) : null) ??
+          null;
         return projectWorkspaceDescriptorRecord({
           workspace,
           resolvedProjectRecord,
@@ -2390,6 +2433,12 @@ function createToolCatalog(
   const PROMPTED_AGENT_NOTIFICATION_GUIDANCE =
     "You will get notified when the prompted agent finishes, errors, or needs permission. Do not poll for status; continue with other work until the notification arrives.";
 
+  async function assertQueueRecipientExists(agentId: string): Promise<void> {
+    if (!agentManager.getAgent(agentId) && !(await agentStorage.get(agentId))) {
+      throw new PaseoToolInputError(`Agent ${agentId} not found`);
+    }
+  }
+
   registerTool(
     "send_agent_prompt",
     {
@@ -2397,7 +2446,7 @@ function createToolCatalog(
       description:
         scope === "agent"
           ? "Send a message to another agent. The response returns at once. Its guidance says whether the message steers the running turn, waits for it to end, or interrupts it, and how to deliver a waiting message now. By default activeTurnBehavior is steer (or queue if the provider cannot steer); pass queue to wait for turn end. The recipient reads your messages in the order you sent them. A steer the recipient has not read is lost if its turn stops or is interrupted, along with the agent-queued messages it carried. Completion reports include the target’s last response by default. Paseo supplies caller identity."
-          : "Send a prompt to an agent. A running turn is interrupted unless activeTurnBehavior is steer.",
+          : "Send a prompt to an agent. With activeTurnBehavior queue, ordinary prompts wait for a running turn to end. Some provider commands can run alongside an active turn. The default is interrupt.",
       inputSchema: sendAgentPromptInputSchema,
       outputSchema: {
         success: z.boolean(),
@@ -2417,9 +2466,8 @@ function createToolCatalog(
       activeTurnBehavior,
     }) => {
       const agentId = await resolveToolAgentId(requestedAgentId);
-      if (callerAgentId && !agentManager.getAgent(agentId) && !(await agentStorage.get(agentId))) {
-        throw new PaseoToolInputError(`Agent ${agentId} not found`);
-      }
+      const useQueue = Boolean(callerAgentId) || activeTurnBehavior === "queue";
+      if (useQueue) await assertQueueRecipientExists(agentId);
       if (sessionMode !== undefined) {
         await callerPolicy.assertSelfWithinCeiling({ agentId, modeId: sessionMode });
       }
@@ -2450,9 +2498,8 @@ function createToolCatalog(
           );
       }
       function formatQueuedResponse(receipt: AgentMessageReceipt) {
-        void receipt.dispatched.catch(() => {
-          rejectNotification();
-        });
+        notification?.followDispatch(receipt.dispatched);
+        const guidance = callerAgentId ? receipt.guidance : TOP_LEVEL_QUEUED_PROMPT_GUIDANCE;
         return {
           content: [],
           structuredContent: {
@@ -2461,24 +2508,24 @@ function createToolCatalog(
             messageId: receipt.messageId,
             activeTurnBehavior: receipt.activeTurnBehavior,
             status: agentManager.getAgent(agentId)?.lifecycle ?? "idle",
-            guidance: notifying
-              ? `${receipt.guidance} ${PROMPTED_AGENT_NOTIFICATION_GUIDANCE}`
-              : receipt.guidance,
+            guidance: notifying ? `${guidance} ${PROMPTED_AGENT_NOTIFICATION_GUIDANCE}` : guidance,
           },
         };
       }
 
-      if (callerAgentId) {
+      if (useQueue) {
         const receipt = await agentMessages()
           .enqueue({
             recipientId: agentId,
             messageId,
             text: prompt,
-            source: {
-              kind: "agent-message",
-              agentId: callerAgentId,
-              title: resolveCallerAgent()?.config.title ?? undefined,
-            },
+            source: callerAgentId
+              ? {
+                  kind: "agent-message",
+                  agentId: callerAgentId,
+                  title: resolveCallerAgent()?.config.title ?? undefined,
+                }
+              : undefined,
             sessionMode,
             activeTurnBehavior: activeTurnBehavior ?? "steer",
             onDispatch: confirmDispatch,
@@ -3297,7 +3344,7 @@ function createToolCatalog(
       {
         title: "Watch change request",
         description:
-          "Watch a pull request or merge request for check failures, passing checks, new comments, reviews, approvals, and closure. Returns the current state and sends future updates after your current turn.",
+          "Watch a pull request or merge request for check failures, passing checks, new comments, reviews, approvals, merge queue removals, and closure. Returns the current state and sends future updates after your current turn.",
         inputSchema,
         outputSchema: {
           url: z.string(),
