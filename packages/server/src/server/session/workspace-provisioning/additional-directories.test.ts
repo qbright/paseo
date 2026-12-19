@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, expect, test } from "vitest";
+import { createTempDirSync, removeTempDirSync } from "../../../test-utils/temp-dir.js";
 
 import {
   AdditionalDirectoryError,
@@ -12,14 +12,14 @@ const testRoots: string[] = [];
 const directorySymlinkType = process.platform === "win32" ? "junction" : "dir";
 
 function createRoot(): string {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "paseo-additional-directories-")));
+  const root = createTempDirSync("paseo-additional-directories-", { cleanup: "manual" });
   testRoots.push(root);
   return root;
 }
 
 afterEach(() => {
   for (const root of testRoots.splice(0)) {
-    rmSync(root, { recursive: true, force: true });
+    removeTempDirSync(root);
   }
 });
 
